@@ -131,8 +131,10 @@ const CHATS = '/home/me/.config/och/chats'
 let settings: AgentSettings
 let calls: { path: string; method: string; body: any }[]
 let sessions: { id: string; title: string; directory: string; updated: number; status: string }[]
+let recent: { label: string }[]
 
 beforeEach(() => {
+  recent = [{ label: 'Groq A / Old' }, { label: 'Groq B / Llama' }]
   settings = { remote: false, remote_bypass: false, allowed_dirs: ['/home/me/code'], from_remote: false, runners: [RUNNER] }
   sessions = [{ id: S, title: 'Fix the build', directory: '/home/me/code', updated: Date.now(), status: 'idle' }]
   calls = []
@@ -155,7 +157,7 @@ beforeEach(() => {
     if (path.includes('/file?')) return new Response('PDFDATA', { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': "attachment; filename*=UTF-8''report.pdf" } })
     if (path.includes('/permissions?')) return json([{ id: 'per_9', sessionID: S, permission: 'edit', patterns: ['src/app.ts'] }])
     if (path.includes('/agents?')) return json([{ name: 'build', description: '', mode: 'primary' }])
-    if (path.startsWith('/autoswitch/recent')) return json([{ label: 'Groq A / Old' }, { label: 'Groq B / Llama' }])
+    if (path.startsWith('/autoswitch/recent')) return json(recent)
     if (path.includes('/commands?')) return json([{ name: 'review', description: 'review changes', source: 'command' }])
     if (path.includes('/models?')) return json({ default: {}, providers: [{ id: 'fam-autoswitch', name: 'OpenCode Harbor', models: [{ id: 'och-autoswitch', name: 'Autoswitch' }] },
       { id: 'onprem', name: 'Team OnPremise', models: [{ id: 'qwen-coder', name: 'Qwen Coder' }] }, { id: 'cloud', name: 'Team Cloud', models: [{ id: 'big', name: 'Big Cloud' }] }] })
@@ -205,6 +207,18 @@ describe('Chat page', () => {
     expect(await screen.findByText('Answered via Groq B / Llama')).toBeTruthy()
     expect(calls.some((c) => c.path === '/autoswitch/recent?client=opencode')).toBe(true)
   })
+
+  it('with Autoswitch, the account shown follows a change in the middle of a long turn', async () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    expect(await screen.findByText('Answered via Groq B / Llama')).toBeTruthy()
+    FakeSource.last!.emit('event', { runner: '0123abcd', event: ev('session.status', { sessionID: S, status: { type: 'busy' } }) })
+    expect(screen.getByLabelText('Stop')).toBeTruthy()
+    recent = [...recent, { label: 'Nvidia / Nemotron' }]   // the first account ran out: Autoswitch moved on, the turn is still going
+    expect(await screen.findByText('Answered via Nvidia / Nemotron', {}, { timeout: 5000 })).toBeTruthy()
+    expect(screen.getByLabelText('Stop')).toBeTruthy()
+  }, 10000)
 
   it('a new session is created on the first message and named after it', async () => {
     render(<Agents />)

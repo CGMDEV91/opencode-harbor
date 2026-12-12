@@ -788,16 +788,19 @@ export default function Agents() {
     setEffort(chooseEffort(efforts, chat.session ? saved.sessionEffort?.[chat.session] : undefined, sessionUsed, saved.effort?.[`${client}|${model}`]))
   }, [client, model, effortKey, chat.session, sessionUsed])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Autoswitch picks the account and model per request: after each turn, which one answered (Settings > Autoswitch).
+  // Autoswitch picks the account and model per request: which one answered last (Settings > Autoswitch). A long turn is
+  // many requests and the account can change in the middle of it, so while it works the answer is asked again every 3 s.
   const [via, setVia] = useState<string | null>(null)
   const autoswitch = model.startsWith(`${AUTOSWITCH_PROVIDER}/`) || model === 'och-autoswitch'
   useEffect(() => {
-    if (!autoswitch || chat.busy) { if (!autoswitch) setVia(null); return }
+    if (!autoswitch) { setVia(null); return }
     let gone = false
-    api<{ label: string }[]>(`/autoswitch/recent?client=${client === 'claude' ? 'claude-code' : 'opencode'}`)
+    const look = () => api<{ label: string }[]>(`/autoswitch/recent?client=${client === 'claude' ? 'claude-code' : 'opencode'}`)
       .then((r) => { if (!gone && Array.isArray(r) && r.length) setVia(r[r.length - 1].label) })
       .catch(() => {})
-    return () => { gone = true }
+    void look()
+    const timer = chat.busy ? setInterval(() => { if (!document.hidden) void look() }, 3000) : undefined
+    return () => { gone = true; if (timer) clearInterval(timer) }
   }, [autoswitch, chat.busy, chat.session, client])
 
   /** Names a session after what its first message asks, unless the app already named it. */

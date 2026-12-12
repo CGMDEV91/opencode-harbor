@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.14 - Autoswitch's account in the chat updates while it works
+
+- **Fixed**: under the message box, "Answered via …" only changed when a turn ended. When Autoswitch moved to another account in the middle of a long turn (the first one ran out of quota), it kept showing the old one. It is now refreshed every few seconds while the agent works.
+
 ## 0.28.13 - General chats never ask for permission
 
 - A general chat (the Chats view, not a project) now works like a chat in Claude: no Permissions button, and nothing to answer. It talks and looks things up on the web; it cannot run commands or change files on your computer (OpenCode and Claude Code alike, and `!command` is refused there). Claude Code there loads no MCP servers.

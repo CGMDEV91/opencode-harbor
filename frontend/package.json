@@ -2,7 +2,7 @@
   "name": "och-dashboard",
   "private": true,
   "license": "MIT",
-  "version": "0.28.13",
+  "version": "0.28.14",
   "type": "module",
   "scripts": {
     "dev": "vite",
