@@ -59,7 +59,7 @@ server {
     }
 
     # The default mime.types has no .webmanifest.
-    location = /manifest.webmanifest {
+    location ~ ^/manifest(-chat)?\.webmanifest$ {
         types { }
         default_type application/manifest+json;
     }

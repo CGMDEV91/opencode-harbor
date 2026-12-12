@@ -97,6 +97,18 @@ describe('dashboard', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('the chat-only app shows the chat and nothing else of the dashboard, whatever the address says', async () => {
+    sessionStorage.setItem('och-app', 'chat')
+    try {
+      go('accounts')
+      await screen.findByText('Harbor Chat')
+      await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/agents'))).toBe(true))   // the chat page, not Accounts
+      expect(screen.queryByRole('link', { name: /Accounts/ })).toBeNull()
+      expect(screen.queryByText('…0001')).toBeNull()
+      expect(screen.getByRole('link', { name: 'Whole dashboard' })).toBeTruthy()
+    } finally { sessionStorage.clear() }
+  })
+
   it('requires the legal confirmation for free accounts and validates project_id', async () => {
     go('accounts')
     fireEvent.click(await screen.findByRole('button', { name: 'Add account' }))

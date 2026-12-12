@@ -464,6 +464,9 @@ body {
    dashboard's colours. On a phone the open chat covers the whole screen (.chat-fullscreen). */
 .chat-page { display: flex; flex-direction: column; gap: .75rem; height: calc(100dvh - 5.6rem); min-height: 420px; }
 @media (min-width: 1024px) { .chat-page { height: calc(100dvh - 6.6rem); } }
+/* The chat-only app has a slim header of its own instead of the dashboard's. */
+.chat-only .chat-page { height: calc(100dvh - 4.6rem); }
+@media (min-width: 1024px) { .chat-only .chat-page { height: calc(100dvh - 5.1rem); } }
 .chat-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; flex: 1; min-height: 0; }
 @media (min-width: 1024px) { .chat-layout { grid-template-columns: 290px minmax(0, 1fr); } }
 .chat-side { display: flex; flex-direction: column; gap: .6rem; min-height: 0; overflow: hidden; }

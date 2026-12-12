@@ -2,6 +2,12 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.29.0 - Install only the chat as an app
+
+- **Install app** in the header now asks what to install: **the whole dashboard**, or **only the chat**. The chat is a separate app (Harbor Chat, with the same icon) that opens straight on the chat of OpenCode and Claude Code, with general chats and projects, and nothing else of the dashboard: no menu, accounts, usage or Office. It can sit beside the whole dashboard, locally or through Remote.
+- Signing in again from the chat app (the remote session lasts 12 hours) lands on the chat, not on the whole dashboard. Inside it, **Whole dashboard** (browser only) goes back to the full panel.
+- Through Remote this needs the website updated (opencodeharbor.dev).
+
 ## 0.28.14 - Autoswitch's account in the chat updates while it works
 
 - **Fixed**: under the message box, "Answered via …" only changed when a turn ended. When Autoswitch moved to another account in the middle of a long turn (the first one ran out of quota), it kept showing the old one. It is now refreshed every few seconds while the agent works.
