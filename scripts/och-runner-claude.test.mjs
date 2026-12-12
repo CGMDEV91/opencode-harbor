@@ -157,6 +157,50 @@ test('modes: what the runner answers by itself for OpenCode', () => {
   assert.equal(autoReply('acceptEdits', 'edit'), 'once')
   assert.equal(autoReply('acceptEdits', 'bash'), null)
   assert.equal(autoReply('bypass', 'bash'), 'once')
+  assert.equal(autoReply('ask', 'webfetch'), 'once')   // the web is never asked
+  assert.equal(autoReply(undefined, 'websearch'), 'once')
+  assert.equal(autoReply('bypass', 'bash', { chat: true }), 'reject')   // a general chat never asks anything
+  assert.equal(autoReply('ask', 'webfetch', { chat: true }), 'once')
+})
+
+test('Claude: the web is never asked; a general chat has only the web tools, no MCP, and never asks', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-claude-'))
+  const cfg = path.join(home, 'cfg')
+  fs.mkdirSync(cfg, { recursive: true })
+  fs.writeFileSync(path.join(cfg, 'claude-mcp.json'), JSON.stringify({ mcpServers: { x: { command: 'x' } } }))
+  const events = []
+  const fake = fakeClaude()
+  const claude = new ClaudeSessions({ bin: 'claude', home, dataDir: path.join(home, 'data'), configDir: cfg, token: 'tok', root: false,
+    proxyUrl: 'http://127.0.0.1:8787/anthropic', emit: (dir, ev) => events.push(ev), spawnFn: fake.spawnFn, modes: new Map() })
+  const ask = (proc, rid, tool) => proc.stdout.write(`${L({ type: 'control_request', request_id: rid, request: { subtype: 'can_use_tool', tool_name: tool, input: { url: 'u' } } })}\n`)
+  const answers = (proc) => proc.written.filter((w) => w.type === 'control_response').map((w) => [w.response.request_id, w.response.response.behavior])
+
+  const project = claude.create(path.join(home, 'code')).id
+  claude.prompt(path.join(home, 'code'), project, 'hi', { mode: 'ask', agent: null, model: null })
+  const p = fake.spawned[0]
+  assert.equal(p.args.includes('--tools'), false)
+  assert.equal(p.args.some((a) => a.startsWith('--mcp-config=')), true)
+  ask(p.proc, 'w1', 'WebSearch')
+  ask(p.proc, 'b1', 'Bash')
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual(answers(p.proc), [['w1', 'allow']])
+  assert.deepEqual(events.filter((e) => e.type === 'permission.asked').map((e) => e.properties.permission), ['Bash'])
+
+  events.length = 0
+  const chats = path.join(cfg, 'chats')
+  const chat = claude.create(chats).id
+  claude.prompt(chats, chat, 'weather?', { mode: 'ask', agent: null, model: null })
+  const c = fake.spawned[1]
+  assert.equal(c.args[c.args.indexOf('--tools') + 1], 'WebSearch,WebFetch')
+  assert.equal(c.args.includes('--strict-mcp-config'), true)
+  assert.equal(c.args.some((a) => a.startsWith('--mcp-config=')), false)
+  ask(c.proc, 'w2', 'WebFetch')
+  ask(c.proc, 'm1', 'mcp__x__write')
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual(answers(c.proc), [['w2', 'allow'], ['m1', 'deny']])
+  assert.equal(events.some((e) => e.type === 'permission.asked'), false)
+  claude.stopAll()
+  fs.rmSync(home, { recursive: true, force: true })
 })
 
 test('Claude Code commands come from the person, the project and their skills', () => {

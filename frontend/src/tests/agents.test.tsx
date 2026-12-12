@@ -247,7 +247,8 @@ describe('Chat page', () => {
     expect(await screen.findByText('Recipe ideas')).toBeTruthy()
     expect(screen.queryByText('Fix the build')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
-    expect(screen.queryByRole('button', { name: 'Agent' })).toBeNull()   // general chats: model and permissions only
+    expect(screen.queryByRole('button', { name: 'Agent' })).toBeNull()   // general chats: the model only, like a chat in Claude
+    expect(screen.queryByRole('button', { name: 'Permissions' })).toBeNull()
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'what is a monad' } })
     fireEvent.click(screen.getByLabelText('Send'))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/agents/0123abcd/sessions')).toBe(true))

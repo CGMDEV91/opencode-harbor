@@ -1066,8 +1066,9 @@ export default function Agents() {
             footer={models?.providers.some((p) => !isOurs(p)) ? { label: 'Choose providers…', onClick: () => setDialog('providers') } : undefined}
             display={modelShown?.label ?? 'Model'} />
           {efforts.length > 0 && <Picker label="Effort" icon="gauge" value={effort} onChange={changeEffort} groups={effortOptions} display={effortLabel(effort, true)} />}
-          <Picker label="Permissions" icon="shield" value={mode} onChange={(m) => void changeMode(m as Mode)} groups={modeOptions}
-            display={MODE_SHORT[mode]} danger={mode === 'bypass'} />
+          {/* A general chat only talks and looks things up on the web: the runner gives it nothing to ask about. */}
+          {view === 'projects' && <Picker label="Permissions" icon="shield" value={mode} onChange={(m) => void changeMode(m as Mode)} groups={modeOptions}
+            display={MODE_SHORT[mode]} danger={mode === 'bypass'} />}
         </Composer>
         {/* Over the message box only: the thread, permission cards, Stop and the back button stay usable. */}
         {modelsLoading && (

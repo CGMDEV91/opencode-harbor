@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { forwardable, inside, OpenCodeServer, OpError, operations, readSse } from './och-runner.mjs'
+import { AutoAnswer, CHAT_TOOLS_OFF, forwardable, inside, OpenCodeServer, OpError, operations, readSse } from './och-runner.mjs'
 
 const ALLOWED = ['/home/me/code', 'C:\\Work']
 
@@ -451,4 +451,23 @@ test('permissions: when OpenCode cannot list them, the requests seen on the even
   // Another failure (OpenCode not started yet) is still an error.
   const starting = async () => { throw new OpError(503, 'The OpenCode server is starting.') }
   await assert.rejects(operations(starting, () => ALLOWED, async () => {}).permissions({ directory: '/home/me/code' }), (e) => e.status === 503)
+})
+
+test('a general chat in OpenCode: no tool that changes the computer, the web answered, anything else refused', async () => {
+  const chats = '/home/me/code/chats'
+  const oc = fakeOpenCode({ 'GET /session/ses_chat': { id: 'ses_chat', directory: chats }, 'GET /session/ses_mine': { id: 'ses_mine', directory: '/home/me/code/app' } })
+  const ops = operations(oc.fetchJson, () => ALLOWED, async () => {}, null, new Map(), null, () => {}, new Set(), () => [], chats)
+  await ops.prompt({ directory: chats, session: 'ses_chat', text: 'weather?', mode: 'ask' })
+  assert.deepEqual(oc.calls.at(-1)[2].tools, CHAT_TOOLS_OFF)
+  await ops.prompt({ directory: '/home/me/code/app', session: 'ses_mine', text: 'hi', mode: 'ask' })
+  assert.equal(oc.calls.at(-1)[2].tools, undefined)   // a project keeps every tool
+  await assert.rejects(ops.shell({ directory: chats, session: 'ses_chat', text: 'ls' }), (e) => e.status === 400)
+
+  const auto = new AutoAnswer({ modes: new Map(), fetchJson: oc.fetchJson, allowed: () => ALLOWED, chats })
+  const asked = (id, sessionID, permission, directory) => ({ directory, payload: { type: 'permission.asked', properties: { id, sessionID, permission } } })
+  assert.equal(await auto.handle(asked('per_w', 'ses_mine', 'webfetch', '/home/me/code/app')), true)   // the web, also in a project in ask
+  assert.deepEqual(oc.calls.at(-1)[2], { reply: 'once' })
+  assert.equal(await auto.handle(asked('per_b', 'ses_mine', 'bash', '/home/me/code/app')), false)   // a project still asks
+  assert.equal(await auto.handle(asked('per_x', 'ses_chat', 'bash', chats)), true)   // a chat never asks
+  assert.deepEqual(oc.calls.at(-1)[2], { reply: 'reject' })
 })

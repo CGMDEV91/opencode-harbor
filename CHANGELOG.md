@@ -2,6 +2,11 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.13 - General chats never ask for permission
+
+- A general chat (the Chats view, not a project) now works like a chat in Claude: no Permissions button, and nothing to answer. It talks and looks things up on the web; it cannot run commands or change files on your computer (OpenCode and Claude Code alike, and `!command` is refused there). Claude Code there loads no MCP servers.
+- Searching and reading the web is never asked anymore, in any permission mode, in projects too.
+
 ## 0.28.12 - Bypass permissions no longer looks gone through Remote
 
 - Through Remote (the website, your phone), when **Allow “Bypass permissions” through Remote** is off, the chat's permission list still shows **Bypass permissions**, greyed out, saying it is allowed in the Chat settings on the computer itself. Before, it was simply missing.

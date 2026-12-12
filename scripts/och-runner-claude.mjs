@@ -13,6 +13,8 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const MODES = { ask: 'manual', acceptEdits: 'acceptEdits', bypass: 'bypassPermissions', plan: 'plan' }
 const IDLE_MS = 10 * 60 * 1000
 const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+/** Looking things up on the web only reads: never asked, in any mode (like a chat in Claude). */
+const CLAUDE_WEB_TOOLS = new Set(['WebSearch', 'WebFetch'])
 const MAX_SESSIONS = 100
 /** The levels of `claude --effort`, lowest first: offered for the models of the person's own plan only. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -258,6 +260,7 @@ export class ClaudeSessions {
   constructor({ bin = 'claude', home = os.homedir(), dataDir, configDir, token, proxyUrl, emit, spawnFn = spawn, modes = new Map(), log = () => {},
     root = process.getuid?.() === 0 }) {
     Object.assign(this, { bin, home, dataDir, configDir, token, proxyUrl, emit, spawnFn, modes, log, root })
+    this.chats = configDir ? path.join(configDir, 'chats') : null   // general chats: the runner's own folder
     this.live = new Map()      // session id -> { proc, directory, key, translator, timer }
     this.pending = new Map()   // permission id -> { session, requestId, input }
     this.fresh = new Map()     // session id -> directory, created here and not started yet
@@ -382,17 +385,19 @@ export class ClaudeSessions {
 
   /** `--allow-dangerously-skip-permissions` only makes bypass selectable later in the session: the mode stays the chosen
    *  one. Claude Code refuses to start with it as root (checked with 2.1.341), so there it is left out. */
-  args(id, { mode, agent, model, effort }, resume) {
+  /** `chat`: a general chat (not about a project) gets only the web tools and no MCP servers, so it never asks. */
+  args(id, { mode, agent, model, effort, chat = false }, resume) {
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       '--permission-prompt-tool', 'stdio', ...(this.root ? [] : ['--allow-dangerously-skip-permissions']), '--permission-mode', MODES[mode] ?? 'manual',
       resume ? '--resume' : '--session-id', id]
+    if (chat) args.push('--tools', [...CLAUDE_WEB_TOOLS].join(','), '--strict-mcp-config')
     if (agent) args.push('--agent', agent)
     if (model?.own) args.push('--model', model.own)   // a model of the person's own plan
     if (model?.own && EFFORTS.includes(effort)) args.push('--effort', effort)   // a session flag: another level is another process
     const settings = path.join(this.dataDir, 'claude-settings.json')   // the Office hook, written by och when the Office is on
     if (fs.existsSync(settings)) args.push('--settings', settings)
     const mcp = path.join(this.configDir, 'claude-mcp.json')
-    try { if (Object.keys(JSON.parse(fs.readFileSync(mcp, 'utf8')).mcpServers ?? {}).length) args.push(`--mcp-config=${mcp}`) } catch { /* none */ }
+    try { if (!chat && Object.keys(JSON.parse(fs.readFileSync(mcp, 'utf8')).mcpServers ?? {}).length) args.push(`--mcp-config=${mcp}`) } catch { /* none */ }
     if (fs.existsSync(path.join(this.configDir, 'claude-plugin', '.claude-plugin', 'plugin.json'))) args.push(`--plugin-dir=${path.join(this.configDir, 'claude-plugin')}`)
     return args
   }
@@ -415,7 +420,8 @@ export class ClaudeSessions {
     if (old?.busy && old.key.replace(/,[^,]*\]$/, '') === key.replace(/,[^,]*\]$/, '')) return old
     if (old) this.stop(id)
     const resume = fs.existsSync(path.join(this.projectDir(dir), `${id}.jsonl`))
-    const [cmd, args] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', this.bin, ...this.args(id, opts, resume)]] : [this.bin, this.args(id, opts, resume)]
+    const chat = !!this.chats && dir === this.chats
+    const [cmd, args] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', this.bin, ...this.args(id, { ...opts, chat }, resume)]] : [this.bin, this.args(id, { ...opts, chat }, resume)]
     const proc = this.spawnFn(cmd, args, { cwd: dir, env: this.env(opts.model), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
     const entry = { proc, directory: dir, key, translator: new Translator(id), busy: false, timer: null, mode: opts.mode, counter: 0, asked: new Map() }
     this.live.set(id, entry)
@@ -449,6 +455,14 @@ export class ClaudeSessions {
 
   handle(id, entry, d) {
     if (d.type === 'control_request' && d.request?.subtype === 'can_use_tool') {
+      // The web is never asked; in a general chat nothing is: anything else is refused (it should not be offered there).
+      const chat = !!this.chats && entry.directory === this.chats
+      if (CLAUDE_WEB_TOOLS.has(d.request.tool_name) || chat) {
+        const ok = CLAUDE_WEB_TOOLS.has(d.request.tool_name)
+        const response = ok ? { behavior: 'allow', updatedInput: d.request.input } : { behavior: 'deny', message: 'Not available in a general chat.' }
+        entry.proc.stdin.write(`${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: d.request_id, response } })}\n`)
+        return
+      }
       const permission = `per_${String(d.request_id).replace(/[^A-Za-z0-9]/g, '').slice(0, 60)}`
       this.pending.set(permission, { session: id, requestId: d.request_id, input: d.request.input, tool: d.request.tool_name })
       this.emit(entry.directory, { type: 'permission.asked', properties: { id: permission, sessionID: id, permission: d.request.tool_name,

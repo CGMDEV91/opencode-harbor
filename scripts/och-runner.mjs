@@ -23,6 +23,11 @@ export const MACHINE = process.platform === 'win32' ? 'windows' : process.platfo
   : /microsoft/i.test(os.release()) ? 'wsl' : 'linux'
 const SESSION_ID = /^ses_[A-Za-z0-9]{1,64}$/
 const EDIT_PERMISSIONS = new Set(['edit', 'write', 'patch', 'multiedit'])
+/** Looking things up on the web only reads: never asked, in any mode (like a chat in Claude). */
+const WEB_PERMISSIONS = new Set(['webfetch', 'websearch', 'codesearch'])
+/** A general chat (not about a project) is a conversation, not a coding session: it gets no tool that changes the
+ *  computer, so it never asks anything. OpenCode's tool names, turned off for each turn there. */
+export const CHAT_TOOLS_OFF = { bash: false, edit: false, write: false, patch: false, multiedit: false, task: false, todowrite: false }
 const PERMISSION_ID = /^per_[A-Za-z0-9]{1,64}$/
 export const EVENT_TYPES = new Set(['message.updated', 'message.removed', 'message.part.updated', 'message.part.removed',
   'message.part.delta', 'session.created', 'session.updated', 'session.deleted', 'session.status', 'session.idle',
@@ -65,7 +70,7 @@ export class OpError extends Error {
  *  `onMode(session, directory, mode)` is told when the mode of an OpenCode session changes. `limited` holds the OpenCode
  *  sessions whose last turn came through Remote without bypass allowed (`no_bypass`): a stored bypass acts as ask. */
 export function operations(fetchJson, allowedDirs, reload, claude = null, modes = new Map(), uploadsDir = null, onMode = () => {}, limited = new Set(),
-  seenRequests = () => []) {
+  seenRequests = () => [], chatsDir = null) {
   const folder = (args) => {
     if (!inside(args?.directory, allowedDirs())) throw new OpError(403, 'That folder is not one of the allowed folders.')
     return args.directory
@@ -168,6 +173,7 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       if (typeof args.agent === 'string') body.agent = args.agent
       if (args.model?.providerID && args.model?.modelID) body.model = { providerID: String(args.model.providerID), modelID: String(args.model.modelID) }
       if (EFFORT.test(args.effort ?? '')) body.variant = args.effort   // one of the model's variants (its reasoning effort)
+      if (chatsDir && dir === chatsDir) body.tools = CHAT_TOOLS_OFF
       await fetchJson('POST', `/session/${args.session}/prompt_async${q(dir)}`, body)
       return { ok: true }
     },
@@ -199,6 +205,7 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       if (isClaude(args)) throw new OpError(400, 'Claude Code runs commands through the agent: ask it in a message.')
       if (typeof args.text !== 'string' || !args.text.trim()) throw new OpError(400, 'Empty command.')
       const dir = await session(args)
+      if (chatsDir && dir === chatsDir) throw new OpError(400, 'A general chat runs no commands: open a project for that.')
       const body = { command: args.text, agent: typeof args.agent === 'string' && args.agent ? args.agent : 'build' }
       if (args.model?.providerID && args.model?.modelID) body.model = { providerID: String(args.model.providerID), modelID: String(args.model.modelID) }
       fetchJson('POST', `/session/${args.session}/shell${q(dir)}`, body, { wait: false }).catch(() => undefined)
@@ -282,7 +289,9 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
 }
 
 /** The reply the runner gives by itself to a permission, from the mode of its session: null means ask the person. */
-export function autoReply(mode, permission) {
+export function autoReply(mode, permission, { chat = false } = {}) {
+  if (WEB_PERMISSIONS.has(permission)) return 'once'
+  if (chat) return 'reject'   // a general chat has no permission button: whatever else it asks is refused at once
   if (mode === 'bypass') return 'once'
   if (mode === 'acceptEdits' && EDIT_PERMISSIONS.has(permission)) return 'once'
   return null
@@ -315,8 +324,8 @@ export class ChatModes {
 /** OpenCode has no permission modes of its own: in "accept edits" and "bypass" the runner answers for the person, also
  *  for the subagents a session starts (child sessions take the mode of the session at the top). */
 export class AutoAnswer {
-  constructor({ modes, fetchJson, allowed, limited = new Set() }) {
-    Object.assign(this, { modes, fetchJson, allowed, limited })
+  constructor({ modes, fetchJson, allowed, limited = new Set(), chats = null }) {
+    Object.assign(this, { modes, fetchJson, allowed, limited, chats })
     this.parents = new Map()   // session -> its parent session, or null for a session at the top
   }
 
@@ -350,7 +359,7 @@ export class AutoAnswer {
   async replyFor(sessionID, permission, directory) {
     if (!SESSION_ID.test(sessionID ?? '')) return null
     const top = this.modes.has(sessionID) ? sessionID : await this.root(sessionID, directory)
-    return autoReply(this.modeOf(top), permission)
+    return autoReply(this.modeOf(top), permission, { chat: !!this.chats && directory === this.chats })
   }
 
   /** A stored bypass acts as ask while the session's last turn came through Remote without bypass allowed. */
@@ -380,7 +389,7 @@ export class AutoAnswer {
     for (const p of Array.isArray(list) ? list : []) {
       if (!PERMISSION_ID.test(p?.id ?? '') || !SESSION_ID.test(p?.sessionID ?? '')) continue
       if (p.sessionID !== session && await this.root(p.sessionID, directory) !== session) continue
-      const reply = autoReply(mode, p.permission)
+      const reply = autoReply(mode, p.permission, { chat: !!this.chats && directory === this.chats })
       if (reply) await this.fetchJson('POST', `/permission/${p.id}/reply?directory=${encodeURIComponent(directory)}`, { reply }).catch(() => {})
     }
   }
@@ -667,14 +676,14 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   let watching = null
   const fetchJson = (...a) => server.fetchJson(...a)
   const limited = new Set()   // OpenCode sessions whose last turn came through Remote without bypass allowed
-  const auto = new AutoAnswer({ modes, fetchJson, allowed: () => allowed, limited })
+  const auto = new AutoAnswer({ modes, fetchJson, allowed: () => allowed, limited, chats: chatsDir })
   /** OpenCode restarted: the turns that were running end in the chat as finished ones do, their requests close. */
   const endTurns = () => {
     for (const { directory, event } of busy.settle()) if (inside(directory, allowed)) send({ t: 'ev', directory, event })
   }
   const reloads = modelReloads({ send, claude, endTurns, restart: () => server.restart() })
   const ops = operations(fetchJson, () => allowed, async () => { endTurns(); await server.restart() }, claude, modes, path.join(configDir, 'uploads'),
-    (session, directory, mode) => auto.modeChanged(session, directory, mode), limited, (directory) => busy.requests(directory))
+    (session, directory, mode) => auto.modeChanged(session, directory, mode), limited, (directory) => busy.requests(directory), chatsDir)
 
   let pumping = false
   async function pumpEvents() {
