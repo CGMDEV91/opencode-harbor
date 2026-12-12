@@ -577,6 +577,8 @@ body {
 .pick-item { display: flex; align-items: center; gap: .5rem; width: 100%; padding: .45rem .65rem; border-radius: 9px; text-align: left; font-size: 13.5px; color: var(--ink); }
 .pick-item[data-active="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); }
 .pick-item[aria-selected="true"] { font-weight: 600; }
+.pick-item[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.pick-item[aria-disabled="true"] .pick-hint { white-space: normal; }
 .pick-hint { font-size: 11.5px; font-weight: 400; color: var(--muted); }
 .pick-sheet .pick-item { padding: .65rem .75rem; font-size: 15px; }
 

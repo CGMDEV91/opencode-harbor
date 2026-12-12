@@ -658,6 +658,14 @@ describe('review fixes', () => {
     fireEvent.click(await screen.findByText('Fix the build'))
     await screen.findByText('answer')
     expect(mode()).toContain('Ask')
+    // Bypass is still in the list, greyed out with where to allow it, and choosing it does nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'Permissions' }))
+    const off = screen.getByRole('option', { name: /Bypass permissions/ })
+    expect(off.getAttribute('aria-disabled')).toBe('true')
+    expect(off.textContent).toContain('on the computer itself')
+    fireEvent.click(off)
+    expect(screen.getByRole('option', { name: /Bypass permissions/ })).toBeTruthy()   // the list stays open
+    expect(mode()).toContain('Ask')
   })
 
   it('while models load only the message box waits; restarting clears the working marks', async () => {

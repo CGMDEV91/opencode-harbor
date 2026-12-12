@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './icons'
 
-export type PickItem = { value: string; label: string; hint?: string }
+/** `disabled`: shown, with its hint saying why, but it cannot be chosen. */
+export type PickItem = { value: string; label: string; hint?: string; disabled?: boolean }
 export type PickGroup = { label: string; items: PickItem[] }
 
 /** A steady colour per group name, so the same provider always looks the same. */
@@ -71,6 +72,7 @@ export function Picker({ label, icon, value, groups, onChange, display, danger =
     setOpen(true)
   }
   function choose(v: string) {
+    if (all.find((i) => i.value === v)?.disabled) return
     setOpen(false)
     chip.current?.focus()
     if (v !== value) onChange(v)
@@ -123,7 +125,7 @@ export function Picker({ label, icon, value, groups, onChange, display, danger =
             const n = index
             return (
               <button key={i.value} type="button" role="option" aria-selected={i.value === value} data-active={n === active}
-                className="pick-item" onMouseEnter={() => setActive(n)} onClick={() => choose(i.value)}>
+                aria-disabled={i.disabled || undefined} className="pick-item" onMouseEnter={() => setActive(n)} onClick={() => choose(i.value)}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{i.label}</span>
                   {i.hint && <span className="pick-hint block truncate">{i.hint}</span>}

@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.28.12 - Bypass permissions no longer looks gone through Remote
+
+- Through Remote (the website, your phone), when **Allow “Bypass permissions” through Remote** is off, the chat's permission list still shows **Bypass permissions**, greyed out, saying it is allowed in the Chat settings on the computer itself. Before, it was simply missing.
+
 ## 0.28.11 - A loading screen while the dashboard opens
 
 - Opening the dashboard (through the website, from the installed app or locally) shows an animated loading screen in the app's colours at once, instead of a blank page while it arrives. It fades out when the panel or the login is ready, follows your light or dark theme, and after a few seconds says that through Remote your computer must be on and connected.

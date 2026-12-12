@@ -29,6 +29,7 @@ const MACHINE: Record<string, string> = { wsl: 'WSL', linux: 'Linux', windows: '
 const CLIENT_LABEL: Record<Client, string> = { opencode: 'OpenCode', claude: 'Claude Code' }
 const short = (dir: string) => dir.split(/[\\/]/).filter(Boolean).slice(-2).join('/')
 const enc = encodeURIComponent
+const BYPASS_OFF_HINT = 'Off through Remote: allow it in the Chat settings on the computer itself'
 const MODE_SHORT: Record<Mode, string> = { ask: 'Ask', acceptEdits: 'Accept edits', plan: 'Plan', bypass: 'Bypass' }
 const AUTOSWITCH_PROVIDER = 'fam-autoswitch'
 const EFFORT_HINT: Record<string, string> = { '': "The model's own setting", minimal: 'Fastest, almost no thinking', low: 'Quick answers',
@@ -936,7 +937,9 @@ export default function Agents() {
   const changeEffort = (next: string) => { setEffort(next); rememberEffort(client, model, next, chat.session) }
   const agentOptions: PickGroup[] = [{ label: '', items: [...(client === 'claude' ? [{ value: '', label: 'Default agent' }] : []),
     ...agents.map((a) => ({ value: a.name, label: a.name, hint: a.description ? a.description.split(/[.\n]/)[0].slice(0, 80) : undefined }))] }]
-  const modeOptions: PickGroup[] = [{ label: '', items: modesFor(client, bypassOk).map((m) => ({ value: m, label: MODE_LABEL[m], hint: MODE_HINT[m] })) }]
+  // Through Remote without its switch, bypass is still listed, greyed out, so it does not look gone.
+  const modeOptions: PickGroup[] = [{ label: '', items: [...modesFor(client, bypassOk).map((m) => ({ value: m, label: MODE_LABEL[m], hint: MODE_HINT[m] })),
+    ...(bypassOk ? [] : [{ value: 'bypass', label: MODE_LABEL.bypass, hint: BYPASS_OFF_HINT, disabled: true }])] }]
   const modelShown = modelOptions.flatMap((g) => g.items).find((i) => i.value === model)
   const hiddenKey = (settings?.hidden_providers ?? []).join('|')
   useEffect(() => {   // a provider just left out of the list: its model is not kept chosen
