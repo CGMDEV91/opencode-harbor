@@ -643,3 +643,18 @@ def test_the_runner_says_why_its_opencode_does_not_start():
     assert hub.listing()[0]["server_error"] is None
     hub.receive(runner, json.dumps({"t": "server", "up": False, "error": "x" * 1000}))
     assert len(hub.listing()[0]["server_error"]) == 300
+
+
+def test_browsing_folders_is_only_on_the_computer_itself(client):
+    from app.security.auth import REMOTE_HEADER
+    r = client.get("/api/agents/0123abcd/browse", params={"path": "/home"}, headers={**ADMIN, REMOTE_HEADER: "1"})
+    assert r.status_code == 403
+    r = client.get("/api/agents/0123abcd/browse", params={"path": "/home"}, headers=ADMIN)
+    assert r.status_code == 404   # local, but no such runner
+
+
+def test_a_whole_windows_drive_seen_from_wsl_is_not_an_allowed_folder():
+    assert rn.clean_dir("/mnt/c") is None
+    assert rn.clean_dir("/mnt/c/") is None
+    assert rn.clean_dir("/mnt/c/Users/me/code") == "/mnt/c/Users/me/code"
+    assert rn.clean_dir("/mnt/wsl") == "/mnt/wsl"

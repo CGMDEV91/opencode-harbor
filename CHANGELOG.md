@@ -2,6 +2,13 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.34.0 - Pick project folders with clicks, also on Windows
+
+- **Browse… for folders**, in the chat's allowed folders and in **New session > Another folder**: a simple folder browser of that computer, one level at a time, with shortcuts to your home, the whole computer and, in WSL, every Windows drive and your Windows home. Only folder names are listed, and only on the computer itself (never through Remote).
+- **Windows paths** can be written too: in WSL, `C:\code` is opened as `/mnt/c/code`, which is how OpenCode and Claude Code in WSL reach it. A whole disk (`/`, `C:\`, `/mnt/c`) is never allowed.
+- **Fixed**: coming back to the chat could open Claude Code when you were in an OpenCode session. The chat now remembers the client you used in general chats too.
+- **Fixed**: an OpenRouter model whose own provider was busy ("temporarily rate-limited upstream") could be taken as your account's daily limit, blocking every free model of the account until midnight and showing the agent as out of quota in the Office. It now waits about a minute, for that model only.
+
 ## 0.33.0 - Sync models from the chat, and the chat says why there are none
 
 - **Sync models**, the last line of the chat's model list: writes the models of your accounts again and restarts the chat's OpenCode so it reads them; for Claude Code it reads the list again. It says what came of it.

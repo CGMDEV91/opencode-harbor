@@ -155,7 +155,10 @@ class OpenRouterAdapter(ProviderAdapter):
             reset_at = None
             if reset:  # epoch milliseconds (or seconds)
                 reset_at = datetime.fromtimestamp(reset / 1000 if reset > 10**11 else reset, tz=timezone.utc)
-            daily = "per-day" in text or "per day" in text or "daily" in text or (limit is not None and limit >= 50)
+            # The model's own provider out of capacity ("temporarily rate-limited upstream", metadata.provider_name) is
+            # never this account's daily quota, whatever limit the headers carry: other models keep working.
+            relayed = "upstream" in text or bool(meta.get("provider_name"))
+            daily = not relayed and ("per-day" in text or "per day" in text or "daily" in text or (limit is not None and limit >= 50))
             if daily:
                 return result(ErrorClass.daily_limit, recovery_at=reset_at or next_utc_midnight(now),
                               recovery_estimated=reset_at is None, quota={"dimension": "rpd", "limit": limit})

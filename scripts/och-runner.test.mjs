@@ -489,3 +489,22 @@ test('an OpenCode that cannot be reached or does not start is said in words, not
   server.url = 'http://127.0.0.1:9'   // nothing listens there
   await assert.rejects(server.fetchJson('GET', '/x'), (e) => e instanceof OpError && e.status === 503 && /Could not reach OpenCode/.test(e.message))
 })
+
+test('the folder browser lists subfolders by name, takes Windows paths in WSL and offers the Windows drives', async () => {
+  const { browse, browseRoots, wslPathOf } = await import('./och-runner.mjs')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'och-browse-'))
+  try {
+    for (const d of ['b-app', 'A-lib', '.git']) fs.mkdirSync(path.join(root, d))
+    fs.writeFileSync(path.join(root, 'notes.md'), 'x')
+    const got = browse({ path: root }, 'linux', root)
+    assert.deepEqual(got.dirs, ['A-lib', 'b-app'])   // no files, no hidden folders
+    assert.equal(got.parent, path.dirname(root))
+    assert.throws(() => browse({ path: path.join(root, 'nope') }, 'linux', root), (e) => e instanceof OpError && e.status === 404)
+    assert.throws(() => browse({ path: 'relative/dir' }, 'linux', root), (e) => e.status === 400)
+    assert.equal(wslPathOf('C:\\Users\\me\\code'), '/mnt/c/Users/me/code')
+    assert.equal(wslPathOf('/home/me'), '/home/me')
+    const fake = { readdirSync: (p, o) => (p === '/mnt' ? ['c', 'd', 'wsl'] : o ? [{ name: 'me', isDirectory: () => true }, { name: 'Public', isDirectory: () => true }] : []) }
+    assert.deepEqual(browseRoots('wsl', '/home/me', fake).map((r) => r.path), ['/home/me', '/', '/mnt/c/Users/me', '/mnt/c', '/mnt/d'])
+    assert.deepEqual(browseRoots('linux', '/home/me', fake).map((r) => r.label), ['Home', 'Computer (/)'])
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})

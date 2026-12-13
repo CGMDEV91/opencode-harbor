@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { FolderBrowser, runnerPath } from '../components/folderBrowser'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
 import { ChatFiles, FilePreview, TurnView, turnsOf, type FileRef } from '../components/chatThread'
@@ -120,8 +121,13 @@ function useAgentStream(onEvent: (runner: string, ev: OpenCodeEvent) => void, on
 }
 
 // ------------------------------------------------------------------ access (only on the computer)
-export function AccessForm({ settings, onSaved }: { settings: AgentSettings; onSaved: () => void }) {
+export function AccessForm({ settings, onSaved, runner }: { settings: AgentSettings; onSaved: () => void
+  /** The runner whose folders the browser shows (the one of this computer); none: the box is only typed. */
+  runner?: Runner }) {
   const saved = settings.allowed_dirs.join('\n')
+  const [browsing, setBrowsing] = useState(false)
+  // Windows paths are written the way the runner's side opens them (C:\code is /mnt/c/code in WSL).
+  const lines = () => text.split('\n').map((l) => runnerPath(l, runner?.machine)).filter(Boolean)
   const [text, setText] = useState(saved)
   const [message, setMessage] = useState<string | null>(null)
   // The settings are asked again every 15 s: only a real change of the saved list replaces the text, never what is being typed.
@@ -144,9 +150,19 @@ export function AccessForm({ settings, onSaved }: { settings: AgentSettings; onS
         <p className="muted text-xs">The chat only opens these folders and the ones inside them. Full paths such as /home/me/code; a whole disk (/ or C:\) is not allowed.</p>
         <textarea id="allowed-dirs" className="input mono mt-1 min-h-[96px] w-full" value={text} placeholder="/home/me/code"
           onChange={(e) => setText(e.target.value)} />
-        <button className="btn btn-primary mt-2" onClick={() => void save({ allowed_dirs: text.split('\n').map((l) => l.trim()).filter(Boolean) }, 'Folders saved.')}>
-          <Icon name="check" size={14} />Save folders
-        </button>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button className="btn btn-primary" onClick={() => void save({ allowed_dirs: lines() }, 'Folders saved.')}>
+            <Icon name="check" size={14} />Save folders
+          </button>
+          {runner && !browsing && <button type="button" className="btn" onClick={() => setBrowsing(true)}><Icon name="folder" size={14} />Browse…</button>}
+        </div>
+        {runner && browsing && (
+          <div className="card mt-2 p-3">
+            <FolderBrowser runner={runner.id} start={lines().at(-1)} pickLabel="Add"
+              onCancel={() => setBrowsing(false)}
+              onPick={(p) => { const all = lines(); setText([...all.filter((l) => l !== p), p].join('\n')); setBrowsing(false); setMessage(`${p} added: press Save folders to keep it.`) }} />
+          </div>
+        )}
       </div>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={settings.remote}
@@ -352,11 +368,12 @@ export function allowedFolder(folder: string, allowed: string[]): boolean {
 }
 
 /** Where a new project session starts: a folder of the list, or another one (added to the allowed folders when it is outside them). */
-function FolderForm({ folders, allowed, local, onPick }: { folders: string[]; allowed: string[]; local: boolean
-  onPick: (folder: string, allow: boolean) => Promise<void> }) {
+function FolderForm({ folders, allowed, local, onPick, runner }: { folders: string[]; allowed: string[]; local: boolean
+  onPick: (folder: string, allow: boolean) => Promise<void>; runner?: Runner }) {
   const [path, setPath] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
-  const other = path.trim().replace(/[\\/]+$/, '')
+  const [browsing, setBrowsing] = useState(false)
+  const other = runnerPath(path, runner?.machine).replace(/[\\/]+$/, '')
   const outside = !!other && !allowedFolder(other, allowed)
   const go = (folder: string, allow: boolean) => onPick(folder, allow).catch((e) => setProblem((e as Error).message))
   return (
@@ -373,9 +390,17 @@ function FolderForm({ folders, allowed, local, onPick }: { folders: string[]; al
       <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); if (other && (!outside || local)) void go(other, outside) }}>
         <label className="text-sm font-medium" htmlFor="other-folder">Another folder</label>
         <div className="flex gap-2">
-          <input id="other-folder" className="input mono flex-1" placeholder="/home/me/code/new-project" value={path} onChange={(e) => setPath(e.target.value)} />
+          <input id="other-folder" className="input mono flex-1" placeholder={runner?.machine === 'wsl' ? '/home/me/code or C:\\code' : '/home/me/code/new-project'} value={path} onChange={(e) => setPath(e.target.value)} />
+          {runner && local && <button type="button" className="btn" onClick={() => setBrowsing((b) => !b)} aria-expanded={browsing}><Icon name="folder" size={14} />Browse…</button>}
           <button className="btn btn-primary" disabled={!other || (outside && !local)}>Start</button>
         </div>
+        {runner?.machine === 'wsl' && /^[a-z]:/i.test(path.trim()) && <p className="muted text-xs">Opened as <span className="mono">{other}</span> (Windows, seen from WSL).</p>}
+        {runner && local && browsing && (
+          <div className="card mt-2 p-3">
+            <FolderBrowser runner={runner.id} start={other || folders[0]} onCancel={() => setBrowsing(false)}
+              onPick={(p) => { setPath(p); setBrowsing(false) }} />
+          </div>
+        )}
         {outside && <p className="muted text-xs">{local ? 'It is outside your allowed folders: starting here adds it to them.' : 'It is outside your allowed folders, which can only be changed on the computer itself.'}</p>}
       </form>
       {problem && <p role="alert" className="text-xs" style={{ color: 'var(--bad)' }}>{problem}</p>}
@@ -552,6 +577,9 @@ export default function Agents() {
   useEffect(() => { remember((m) => ({ ...m, view, expanded })) }, [view, expanded])
 
   // What the page remembers in this browser, so leaving the chat and coming back finds it as it was.
+  // The client in use is kept on its own: in general chats too (their folder is not remembered), so coming back to the
+  // chat never lands in the other client.
+  useEffect(() => { remember((m) => (m.client === client ? m : { ...m, client })) }, [client])
   useEffect(() => { if (dir && dir !== chatsDir) remember((m) => ({ ...m, client, dir: { ...m.dir, [client]: dir } })) }, [client, dir, chatsDir])
   useEffect(() => {
     if (!dir) return
@@ -1156,7 +1184,7 @@ export default function Agents() {
       {!blocked && list.length > 0 && settings.allowed_dirs.length === 0 && (
         settings.from_remote
           ? notice('lock', 'Add at least one allowed folder on the computer itself.')
-          : <div className="card mx-auto w-full max-w-xl"><h2 className="card-title mb-3">Which folders may the chat open?</h2><AccessForm settings={settings} onSaved={() => void reload()} /></div>
+          : <div className="card mx-auto w-full max-w-xl"><h2 className="card-title mb-3">Which folders may the chat open?</h2><AccessForm settings={settings} onSaved={() => void reload()} runner={settings.from_remote ? undefined : list[0]} /></div>
       )}
       {!blocked && current && folders.length > 0 && (
         <div className={`chat-layout ${wide && folded ? 'chat-folded' : ''}`}>
@@ -1166,12 +1194,12 @@ export default function Agents() {
       )}
       {dialog === 'access' && (
         <Modal label="Chat access" title="Chat access" subtitle="Only on this computer" onClose={() => setDialog(null)}>
-          <AccessForm settings={settings} onSaved={() => void reload()} />
+          <AccessForm settings={settings} onSaved={() => void reload()} runner={settings.from_remote ? undefined : current} />
         </Modal>
       )}
       {dialog === 'folder' && (
         <Modal label="New session" title="New session" subtitle="Choose the project folder" onClose={() => setDialog(null)}>
-          <FolderForm folders={folders} allowed={settings.allowed_dirs} local={!settings.from_remote}
+          <FolderForm folders={folders} allowed={settings.allowed_dirs} local={!settings.from_remote} runner={current}
             onPick={async (folder, allow) => {
               if (allow) { await api('/agents/settings', 'PUT', { allowed_dirs: [...settings.allowed_dirs, folder] }); await reload() }
               if (!folders.includes(folder)) setAdded((a) => [...a, folder])

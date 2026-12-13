@@ -173,3 +173,12 @@ def test_free_requests_count_together_and_the_day_is_utc(client, upstream):
         assert used == 2                                   # both free models, not the paid one, not yesterday
         assert resets == datetime(2026, 12, 10, tzinfo=timezone.utc)
         assert quota_manager.day_zone(s.get(Account, acc["id"])).key == "UTC"
+
+
+def test_a_model_rate_limited_upstream_is_not_the_accounts_daily_quota():
+    from app.providers.openrouter import OpenRouterAdapter
+    from app.services.error_classifier import ErrorClass
+    body = {"error": {"code": 429, "message": "deepseek/deepseek-r1:free is temporarily rate-limited upstream. Please retry shortly.",
+                      "metadata": {"raw": "rate limited", "provider_name": "Chutes"}}}
+    got = OpenRouterAdapter.classify_error(object.__new__(OpenRouterAdapter), 429, body, {"x-ratelimit-limit": "50"})
+    assert got.error_class == ErrorClass.rate_limit_minute

@@ -23,7 +23,7 @@ KEY = "agents"
 PROTOCOL = 1
 # One id per start of the app: runners put the chat modes back to Ask when it changes.
 BOOT = secrets.token_hex(8)
-OPS = ("projects", "sessions", "messages", "create", "rename", "remove", "mode", "prompt", "abort", "agents", "models", "permissions", "reply", "reload", "commands", "command", "shell", "compact", "undo", "file")
+OPS = ("projects", "sessions", "messages", "create", "rename", "remove", "mode", "prompt", "abort", "agents", "models", "permissions", "reply", "reload", "commands", "command", "shell", "compact", "undo", "file", "browse")
 REPLIES = ("once", "always", "reject")
 MAX_DIRS = 20
 MAX_DIR_LEN = 400
@@ -73,8 +73,9 @@ def clean_dir(text: str) -> str | None:
     if not mod.isabs(text) or ".." in text.replace("\\", "/").split("/"):
         return None
     norm = mod.normpath(text).rstrip("\\/")
-    # A whole disk is never allowed: "/" or "C:\".
-    return None if not norm or (mod is ntpath and len(norm) <= 2) else norm
+    # A whole disk is never allowed: "/", "C:\", or a Windows drive as WSL sees it (/mnt/c).
+    whole = not norm or (mod is ntpath and len(norm) <= 2) or (mod is posixpath and re.fullmatch(r"/mnt/[a-z]", norm) is not None)
+    return None if whole else norm
 
 
 def inside(path: str | None, allowed: list[str]) -> bool:

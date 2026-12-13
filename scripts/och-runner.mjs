@@ -62,6 +62,50 @@ export function inside(dir, allowed) {
   })
 }
 
+/** A Windows path (C:\\code, C:/code) as WSL sees it (/mnt/c/code); anything else as it is. */
+export function wslPathOf(p) {
+  const m = typeof p === 'string' ? p.match(/^([A-Za-z]):(?:[\\/](.*))?$/) : null
+  return m ? `/mnt/${m[1].toLowerCase()}/${(m[2] ?? '').replace(/\\/g, '/')}`.replace(/\/+$/, '') || '/' : p
+}
+
+/** Where the folder browser starts on this computer: home first, the whole disk, and on WSL the Windows drives and the
+ *  Windows home (when one person's folder is the only one in C:\Users). */
+export function browseRoots(machine = MACHINE, home = os.homedir(), fsx = fs) {
+  const roots = [{ label: 'Home', path: home }, { label: machine === 'wsl' ? 'Linux (/)' : 'Computer (/)', path: '/' }]
+  if (machine !== 'wsl') return roots
+  let drives = []
+  try { drives = fsx.readdirSync('/mnt').filter((d) => /^[a-z]$/.test(d)).sort() } catch { /* no /mnt */ }
+  for (const d of drives) {
+    if (d === 'c') {
+      try {
+        const people = fsx.readdirSync('/mnt/c/Users', { withFileTypes: true })
+          .filter((e) => e.isDirectory() && !['Public', 'Default', 'Default User', 'All Users', 'defaultuser0', 'WsiAccount'].includes(e.name))
+        if (people.length === 1) roots.push({ label: 'Windows home', path: `/mnt/c/Users/${people[0].name}` })
+      } catch { /* not readable */ }
+    }
+    roots.push({ label: `Windows ${d.toUpperCase()}:`, path: `/mnt/${d}` })
+  }
+  return roots
+}
+
+/** The subfolders of one folder, by name only (no files, nothing read inside them), for the folder browser. Hidden ones
+ *  (.name) are left out. Only asked from the computer itself (the server checks it). */
+export function browse(args = {}, machine = MACHINE, home = os.homedir(), fsx = fs) {
+  let dir = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : home
+  if (machine === 'wsl' || machine === 'linux' || machine === 'mac') dir = wslPathOf(dir)
+  if (!path.isAbsolute(dir) || dir.length > 400 || dir.includes('\0')) throw new OpError(400, 'Write a full path, such as /home/me/code.')
+  dir = path.resolve(dir)
+  let entries
+  try { entries = fsx.readdirSync(dir, { withFileTypes: true }) } catch (err) {
+    throw new OpError(err.code === 'ENOENT' || err.code === 'ENOTDIR' ? 404 : 403, err.code === 'ENOENT' || err.code === 'ENOTDIR' ? 'That folder does not exist.' : 'That folder cannot be read.')
+  }
+  const dirs = entries.filter((e) => !e.name.startsWith('.') && (e.isDirectory() || (e.isSymbolicLink() && (() => {
+    try { return fsx.statSync(path.join(dir, e.name)).isDirectory() } catch { return false }
+  })()))).map((e) => e.name).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+  const parent = path.dirname(dir)
+  return { path: dir, parent: parent === dir ? null : parent, dirs: dirs.slice(0, 1000), more: dirs.length > 1000, roots: browseRoots(machine, home, fsx) }
+}
+
 export class OpError extends Error {
   constructor(status, message) { super(message); this.status = status }
 }
@@ -282,6 +326,7 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
       await fetchJson('POST', `/permission/${args.permission}/reply${q(dir)}`, { reply: args.reply })
       return { ok: true }
     },
+    async browse(args) { return browse(args) },
     /** Restarts OpenCode's server, or every Claude Code process of this runner (the next message resumes its session). */
     async reload(args) {
       if (isClaude(args)) { claude.stopAll(); return { ok: true } }

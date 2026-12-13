@@ -414,6 +414,14 @@ async def abort(body: Where, request: Request, runner: str = PathParam(pattern=R
     return {"ok": True}
 
 
+@router.get("/{runner}/browse", dependencies=[Depends(require_local)])
+async def browse(request: Request, path: str = Query("", max_length=rn.MAX_DIR_LEN), runner: str = PathParam(pattern=RUNNER_ID),
+                 _: dict = Depends(access)):
+    """The subfolders of a folder of that computer, by name, to pick a project or an allowed folder with clicks. Only on
+    the computer itself, like changing the allowed folders: never through Remote."""
+    return await _call(request, runner, "browse", {"path": path})
+
+
 @router.get("/{runner}/agents")
 async def agents(request: Request, directory: str, client: str = Query("opencode", pattern=CLIENT),
                  runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
