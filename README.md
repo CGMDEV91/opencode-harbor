@@ -53,11 +53,11 @@ Nothing else: the app runs inside Docker.
 **1. Download it**
 
 ```bash
-git clone https://github.com/CGMDEV91/och.git
+git clone https://github.com/CGMDEV91/opencode-harbor.git
 ```
 
 ```bash
-cd och
+cd opencode-harbor
 ```
 
 **2. Run the installer** (Docker must be running)
