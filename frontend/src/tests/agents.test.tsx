@@ -249,6 +249,19 @@ describe('Chat page', () => {
     expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ directory: '/home/me/code', client: 'opencode', title: 'Add a dark theme' })
   })
 
+  it('a folder remembered from before that is not allowed is never asked, and never empties the tree', async () => {
+    const { remember } = await import('../services/agentChat')
+    remember((m) => ({ ...m, client: 'opencode', view: 'projects', dir: { opencode: '/devel' } }))
+    const real = globalThis.fetch as unknown as (url: string, init: RequestInit) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => (url.includes('/sessions?') && url.includes(encodeURIComponent('/devel')) && !url.includes(encodeURIComponent('/home'))
+      ? new Response(JSON.stringify({ detail: 'That folder is not one of the allowed folders.' }), { status: 403, headers: { 'content-type': 'application/json' } })
+      : real(url, init))))
+    render(<Agents />)
+    expect(await screen.findByText('Fix the build')).toBeTruthy()
+    expect(screen.queryByText(/not one of the allowed folders/)).toBeNull()
+    expect(calls.some((c) => c.path.includes('/sessions?') && c.path.includes(`directory=${encodeURIComponent('/devel')}&`))).toBe(false)
+  })
+
   it('groups sessions by project, each folding, and opens one of another project', async () => {
     render(<Agents />)
     await screen.findByText('Fix the build')

@@ -545,7 +545,7 @@ export default function Agents() {
   // The settings are asked again every 15 s: compared by value, so the lists are not asked again each time.
   const allowedKey = (settings?.allowed_dirs ?? []).join('\n')
   const allowedDirs = useMemo(() => (allowedKey ? allowedKey.split('\n') : []), [allowedKey])
-  const folders = useMemo(() => [...new Set([...allowedDirs, ...(projects ?? []), ...added])].filter((f) => f !== chatsDir),
+  const folders = useMemo(() => [...new Set([...allowedDirs, ...(projects ?? []), ...added])].filter((f) => f !== chatsDir && allowedFolder(f, allowedDirs)),
     [allowedDirs, projects, chatsDir, added])
   const bypassOk = !settings?.from_remote || !!settings?.remote_bypass
   /** A mode that may be chosen here, or ask (bypass through Remote without its switch, plan in OpenCode). */
@@ -614,8 +614,9 @@ export default function Agents() {
 
   // The open folder's sessions, and in the projects view those of every unfolded project too.
   // In the projects view every folder is listed: a project with no sessions is not drawn, so each one has to be known.
-  const shown = useMemo(() => [...new Set([dir, ...(view === 'projects' ? folders : [])])].filter(Boolean),
-    [dir, view, folders])
+  // Only folders that may be opened: one remembered from before (no longer allowed, or typed wrong once) is not asked.
+  const shown = useMemo(() => [...new Set([dir, ...(view === 'projects' ? folders : [])])]
+    .filter((d) => d && (d === chatsDir || allowedFolder(d, allowedDirs))), [dir, view, folders, chatsDir, allowedDirs])
   /** Every list shown, or only those of some folders (an event said something changed there). */
   const asked = useRef<{ n: number; by: Record<string, number> }>({ n: 0, by: {} })   // the latest request of each folder
   const loadSessions = useCallback(async (only?: string[]) => {
@@ -624,15 +625,18 @@ export default function Agents() {
     if (!dirs.length) return
     const mine = ++asked.current.n
     for (const d of dirs) asked.current.by[d] = mine
-    try {
-      const lists = await Promise.all(dirs.map((d) => api<Session[]>(`${base}/sessions?directory=${enc(d)}&client=${client}`)))
-      if (clientRef.current !== client) return   // switched meanwhile: these are the other client's
-      lists.forEach((l, i) => { if (Array.isArray(l)) for (const x of l) dirOf.current[x.id] = dirs[i] })
-      // A slower, older request of a folder never replaces the answer of a newer one (a session deleted a moment ago).
-      const fresh = Object.fromEntries(dirs.map((d, i) => [d, Array.isArray(lists[i]) ? lists[i] : []]).filter(([d]) => asked.current.by[d as string] === mine))
-      setByDir((m) => (only ? { ...m, ...fresh } : { ...Object.fromEntries(Object.entries(m).filter(([d]) => dirs.includes(d))), ...fresh }))
-    } catch (e) { fail(e) }
-  }, [runner, base, ready, shown, client])
+    // Each folder on its own: one that fails (a folder remembered from before that is no longer allowed, say) never
+    // takes the others' lists away. Only a failure of the folder in use is said.
+    const results = await Promise.allSettled(dirs.map((d) => api<Session[]>(`${base}/sessions?directory=${enc(d)}&client=${client}`)))
+    if (clientRef.current !== client) return   // switched meanwhile: these are the other client's
+    const lists = results.map((r) => (r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : null))
+    lists.forEach((l, i) => { if (l) for (const x of l) dirOf.current[x.id] = dirs[i] })
+    // A slower, older request of a folder never replaces the answer of a newer one (a session deleted a moment ago).
+    const fresh = Object.fromEntries(dirs.map((d, i) => [d, lists[i] ?? []]).filter(([d]) => asked.current.by[d as string] === mine))
+    setByDir((m) => (only ? { ...m, ...fresh } : { ...Object.fromEntries(Object.entries(m).filter(([d]) => dirs.includes(d))), ...fresh }))
+    const own = dirs.indexOf(dir)
+    if (own >= 0 && results[own].status === 'rejected') fail((results[own] as PromiseRejectedResult).reason)
+  }, [runner, base, ready, shown, client, dir])   // eslint-disable-line react-hooks/exhaustive-deps
   const loadRef = useRef(loadSessions)
   loadRef.current = loadSessions
   useEffect(() => { void loadSessions() }, [loadSessions])

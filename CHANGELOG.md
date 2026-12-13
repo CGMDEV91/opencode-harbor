@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.34.1 - A folder from before no longer breaks the chat
+
+- **Fixed**: "That folder is not one of the allowed folders" right after starting a session in an allowed folder, with that folder leaving the tree. The chat still asked for a folder remembered from before (one typed while trying, no longer allowed), and when one folder failed the lists of every folder were dropped. Folders that are not allowed are no longer asked, and each folder's list loads on its own: only a problem with the folder in use is shown.
+
 ## 0.34.0 - Pick project folders with clicks, also on Windows
 
 - **Browse… for folders**, in the chat's allowed folders and in **New session > Another folder**: a simple folder browser of that computer, one level at a time, with shortcuts to your home, the whole computer and, in WSL, every Windows drive and your Windows home. Only folder names are listed, and only on the computer itself (never through Remote).
