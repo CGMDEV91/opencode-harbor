@@ -2,6 +2,13 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.31.1 - The chat works on a new computer without typing commands
+
+- **The installer now starts the Agents chat's runner** at the end, so the chat works without `och runner start`. If OpenCode is not installed yet it says so and what to do: install it, open a new terminal and run `och runner start`.
+- **OpenCode is found where its own installer puts it** (`~/.opencode/bin`), also from a terminal opened before installing it.
+- **Clearer errors in the chat** when its OpenCode does not answer: whether it is still starting (its first start can take a minute), could not be reached, or does not start and why, instead of "The runner failed". The reason also goes to `data/runner.log`. A Node.js older than 22, which cannot run the runner, is said too.
+- **Fixed**: the **Allowed folders** box (the gear of the chat) went back to the saved list every 15 seconds, overwriting what you were typing. The box now says a whole disk (`/`) is not allowed.
+
 ## 0.31.0 - A QR to connect your phone
 
 - **Settings → Remote: QR for your phone.** Next to the token, a QR (drawn by the dashboard itself, nothing is sent anywhere) that the phone's camera opens: the website signs in with your token and takes you to this dashboard's sign-in page, or straight to the panel when that phone is already signed in. The token goes after a `#` in the address, so it never reaches a server or a log, and the website removes it from the address at once.

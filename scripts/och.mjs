@@ -11,7 +11,7 @@ import { choose, claudeEnv, DELEGATE_MARK, delegateSkill, mcpArgs, officeSetting
 import { claudeHomes, limitsStatusLine, officePlugin, pluginState } from './claude-office-plugin.mjs'
 import { codexHomes, codexOffice, hooksState } from './codex-office-plugin.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
-import { runnerControl } from './och-runner-control.mjs'
+import { runnerControl, runnerMessage } from './och-runner-control.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './och-migration.mjs'
 import { currentVersion, fingerprint, readState, whatsNew, writeState } from './version.mjs'
 import { OLD_SIGNATURE, SIGNATURE, windowsArgs, wslWindowsCommand } from './windows-command.mjs'
@@ -476,9 +476,8 @@ const runnerPid = RUNNER.pid
 const runnerStart = RUNNER.start
 const runnerStop = RUNNER.stop
 function reportRunner(state) {
-  if (state === 'no-opencode') warn('Agents page: OpenCode is not installed here, so no runner was started.')
-  else if (state === 'stopped') return
-  else ok(`Agents runner ${{ started: 'started', restarted: 'restarted on the updated code' }[state] ?? 'running'} (log ${path.relative(ROOT, RUNNER_LOG)})`)
+  const said = runnerMessage(state, path.relative(ROOT, RUNNER_LOG))
+  if (said) (said[0] === 'ok' ? ok : warn)(said[1])
 }
 
 const COMMANDS = {

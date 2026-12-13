@@ -3,11 +3,12 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 /** The scripts the runner process loads (och-runner.mjs and its local imports). A change to any of them needs a restart. */
 export const RUNNER_FILES = ['och-runner.mjs', 'och-runner-claude.mjs', 'och-runner-files.mjs', 'och-runner-own.mjs', 'och-runner-usage.mjs',
-  'plan-side.mjs', 'claude-office-plugin.mjs', 'claude-launch.mjs', 'claude-hook.mjs', 'och-migration.mjs']
+  'plan-side.mjs', 'och-runner-control.mjs', 'claude-office-plugin.mjs', 'claude-launch.mjs', 'claude-hook.mjs', 'och-migration.mjs']
 
 /** A hash of the runner's code as it is on disk now. Missing files count as empty. */
 export function runnerCode(root) {
@@ -20,19 +21,39 @@ export function runnerCode(root) {
   return hash.digest('hex')
 }
 
+/** Where OpenCode's own installer and npm put it, for a terminal opened before it was installed (its PATH has no entry yet). */
+export function openCodeCandidates(host, home = os.homedir()) {
+  if (host === 'windows') return ['opencode']
+  return ['opencode', path.join(home, '.opencode', 'bin', 'opencode'), path.join(home, '.local', 'bin', 'opencode'),
+    path.join(home, '.npm-global', 'bin', 'opencode'), '/usr/local/bin/opencode']
+}
+
+/** The OpenCode this side runs, or null. In WSL a Windows one (/mnt/...) does not count: it cannot open WSL folders. */
+export function findOpenCode(host, { home = os.homedir(), works = (bin) => spawnSync(bin, ['--version'], { stdio: 'ignore', shell: host === 'windows', timeout: 15_000 }).status === 0,
+  which = (bin) => (bin.includes('/') ? bin : spawnSync('sh', ['-c', `command -v ${bin}`], { encoding: 'utf8' }).stdout?.trim() ?? '') } = {}) {
+  for (const bin of openCodeCandidates(host, home)) {
+    if (host === 'wsl' && which(bin).startsWith('/mnt/')) continue
+    if (bin.includes('/') && !fs.existsSync(bin)) continue
+    if (works(bin)) return bin
+  }
+  return null
+}
+
 const isAlive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
 
-/** Runner control for one install. `deps` replaces the process side in tests: spawnRunner() -> pid, hasOpenCode() -> bool. */
+/** Runner control for one install. `deps` replaces the process side in tests: spawnRunner(bin) -> pid, findOpenCode() -> bin | null
+ *  (or the older hasOpenCode() -> bool). */
 export function runnerControl(root, host, deps = {}) {
   const pidFile = path.join(root, 'data', 'runner.pid')
   const codeFile = path.join(root, 'data', 'runner.code')
   const log = path.join(root, 'data', 'runner.log')
   const alive = deps.alive ?? isAlive
-  const hasOpenCode = deps.hasOpenCode ?? (() => spawnSync('opencode', ['--version'], { stdio: 'ignore', shell: host === 'windows' }).status === 0)
-  const spawnRunner = deps.spawnRunner ?? (() => {
+  const locate = deps.findOpenCode ?? (deps.hasOpenCode ? () => (deps.hasOpenCode() ? 'opencode' : null) : () => findOpenCode(host))
+  const spawnRunner = deps.spawnRunner ?? ((bin) => {
     try { if (fs.statSync(log).size > 5 * 1024 * 1024) fs.truncateSync(log, 0) } catch { /* no log yet */ }
     const out = fs.openSync(log, 'a')
-    const child = spawn(process.execPath, [path.join(root, 'scripts', 'och-runner.mjs')], { cwd: root, detached: true, stdio: ['ignore', out, out], windowsHide: true })
+    const child = spawn(process.execPath, [path.join(root, 'scripts', 'och-runner.mjs')], { cwd: root, detached: true, stdio: ['ignore', out, out], windowsHide: true,
+      env: { ...process.env, OCH_RUNNER_OPENCODE: bin } })
     child.unref()
     fs.closeSync(out)
     return child.pid
@@ -51,13 +72,15 @@ export function runnerControl(root, host, deps = {}) {
     try { recorded = fs.readFileSync(codeFile, 'utf8').trim() } catch { /* started by an older och */ }
     return recorded !== runnerCode(root)
   }
-  /** Starts the runner in the background when OpenCode is installed here: 'started' | 'running' | 'no-opencode'. */
+  /** Starts the runner in the background when OpenCode is installed here: 'started' | 'running' | 'no-opencode' | 'old-node'. */
   const start = () => {
     if (pid()) return 'running'
-    if (!hasOpenCode()) return 'no-opencode'
+    if (!(deps.nodeOk ?? (() => typeof WebSocket === 'function'))()) return 'old-node'   // Node 22+: the runner needs its WebSocket
+    const bin = locate()
+    if (!bin) return 'no-opencode'
     fs.mkdirSync(path.dirname(pidFile), { recursive: true })
     const code = runnerCode(root)   // read before spawning, so a change during the start is seen as stale next time
-    fs.writeFileSync(pidFile, String(spawnRunner()))
+    fs.writeFileSync(pidFile, String(spawnRunner(bin)))
     fs.writeFileSync(codeFile, code)
     return 'started'
   }
@@ -74,7 +97,7 @@ export function runnerControl(root, host, deps = {}) {
     return Boolean(p)
   }
   /** After a start or an update: a runner on old code is restarted. `startIfStopped` starts one that is not running.
-   *  Returns 'started' | 'running' | 'restarted' | 'stopped' | 'no-opencode'. */
+   *  Returns 'started' | 'running' | 'restarted' | 'stopped' | 'no-opencode' | 'old-node'. */
   const refresh = async ({ startIfStopped = true } = {}) => {
     if (pid()) {
       if (!stale()) return 'running'
@@ -85,4 +108,12 @@ export function runnerControl(root, host, deps = {}) {
     return startIfStopped ? start() : 'stopped'
   }
   return { pid, stale, start, stop, refresh, log }
+}
+
+/** What a runner state means for the person, and what to do: [level, text]. Shared by och and the installer. */
+export function runnerMessage(state, logFile) {
+  if (state === 'no-opencode') return ['warn', 'Agents page: OpenCode is not installed here, so its chat cannot run yet. Install it (https://opencode.ai), open a new terminal and run: och runner start']
+  if (state === 'old-node') return ['warn', `Agents page: Node.js ${process.versions.node} is too old for the chat's runner. Install Node.js 22 or newer, then run: och runner start`]
+  if (state === 'stopped') return null
+  return ['ok', `Agents runner ${{ started: 'started', restarted: 'restarted on the updated code' }[state] ?? 'running'} (log ${logFile})`]
 }

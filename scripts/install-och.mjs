@@ -14,6 +14,7 @@ import { claudeHomes, limitsStatusLine, officePlugin, pluginState } from './clau
 import { codexOffice } from './codex-office-plugin.mjs'
 import { DEFAULT_USER, PASSWORD_NOTICE, passwordProblem, userName } from './dashboard-account.mjs'
 import { checks, printChecks, printFixes } from './doctor.mjs'
+import { runnerControl, runnerMessage } from './och-runner-control.mjs'
 import { migrateBeforeStart, removeLegacyContainers, removeLegacyImages, withLegacy } from './och-migration.mjs'
 import { currentVersion, writeState } from './version.mjs'
 import { nativeWindowsCommand, wslWindowsCommand } from './windows-command.mjs'
@@ -482,6 +483,13 @@ async function main() {
       results.push(['Outside usage', yes ? green('counted in Usage') : dim('not counted (Settings > OpenCode)')])
     }
   }
+
+  // The dashboard's Agents chat needs the runner on this computer: started here, so no command is left to type.
+  step('Agents chat')
+  const runner = runnerControl(ROOT, HOST)
+  const said = runnerMessage(await runner.refresh(), path.relative(ROOT, runner.log))
+  if (said) (said[0] === 'ok' ? ok : warn)(said[1])
+  results.push(['Agents chat', said?.[0] === 'ok' ? green('runner started') : yellow('not running (see above)')])
 
   step('Summary')
   const url = `http://${env.OCH_DASHBOARD_HOST || 'och.localhost'}:${env.OCH_DASHBOARD_PORT || 8788}`

@@ -480,3 +480,12 @@ test('the projects of Claude Code are the folders it has sessions in, inside the
   assert.deepEqual((await ops.projects({})).map((p) => p.worktree), ['/home/me/code/app'])
   await assert.rejects(operations(oc.fetchJson, () => ALLOWED, async () => {}).projects({ client: 'claude' }), (e) => e.status === 404)
 })
+
+test('an OpenCode that cannot be reached or does not start is said in words, not as a failed runner', async () => {
+  const server = new OpenCodeServer()
+  await assert.rejects(server.fetchJson('GET', '/config/providers'), (e) => e instanceof OpError && e.status === 503 && /starting/.test(e.message))
+  server.failed = 'Error: bad config'
+  await assert.rejects(server.fetchJson('GET', '/x'), (e) => e.status === 503 && /does not start: Error: bad config/.test(e.message))
+  server.url = 'http://127.0.0.1:9'   // nothing listens there
+  await assert.rejects(server.fetchJson('GET', '/x'), (e) => e instanceof OpError && e.status === 503 && /Could not reach OpenCode/.test(e.message))
+})

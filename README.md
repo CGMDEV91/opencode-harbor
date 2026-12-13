@@ -377,7 +377,7 @@ The **Chat** page talks to OpenCode or Claude Code on your computer: your agents
 </tr>
 </table>
 
-1. `och start` starts a small **runner** (or `och runner start`). It runs its own OpenCode server on `127.0.0.1` with a random password, starts Claude Code when you write to a Claude session, and connects out to the dashboard. Nothing new listens for other computers.
+1. The installer and `och start` start a small **runner** (or `och runner start`, for example after installing OpenCode later; it needs Node.js 22 or newer). It runs its own OpenCode server on `127.0.0.1` with a random password, starts Claude Code when you write to a Claude session, and connects out to the dashboard. Nothing new listens for other computers.
 2. With the gear at the top of the list, set the folders the chat may open (one per line). Only those and the folders inside them are used.
 3. Choose **OpenCode** or **Claude Code**. **Chats** (the speech bubble) are general conversations; **Projects** (`</>`) groups the sessions by folder. **+ New** asks for the folder: one of the list or another one. **Enter** sends, **Shift+Enter** adds a line. A new session is named after your first message.
 

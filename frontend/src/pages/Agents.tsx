@@ -121,9 +121,12 @@ function useAgentStream(onEvent: (runner: string, ev: OpenCodeEvent) => void, on
 
 // ------------------------------------------------------------------ access (only on the computer)
 export function AccessForm({ settings, onSaved }: { settings: AgentSettings; onSaved: () => void }) {
-  const [text, setText] = useState(settings.allowed_dirs.join('\n'))
+  const saved = settings.allowed_dirs.join('\n')
+  const [text, setText] = useState(saved)
   const [message, setMessage] = useState<string | null>(null)
-  useEffect(() => setText(settings.allowed_dirs.join('\n')), [settings.allowed_dirs])
+  // The settings are asked again every 15 s: only a real change of the saved list replaces the text, never what is being typed.
+  const shown = useRef(saved)
+  useEffect(() => { if (saved !== shown.current) { shown.current = saved; setText(saved) } }, [saved])
   async function save(body: Partial<AgentSettings>, done: string) {
     try {
       await api('/agents/settings', 'PUT', body)
@@ -138,7 +141,7 @@ export function AccessForm({ settings, onSaved }: { settings: AgentSettings; onS
       <Banner message={message} onClose={() => setMessage(null)} />
       <div>
         <label className="block text-sm font-medium" htmlFor="allowed-dirs">Allowed folders, one per line</label>
-        <p className="muted text-xs">The chat only opens these folders and the ones inside them.</p>
+        <p className="muted text-xs">The chat only opens these folders and the ones inside them. Full paths such as /home/me/code; a whole disk (/ or C:\) is not allowed.</p>
         <textarea id="allowed-dirs" className="input mono mt-1 min-h-[96px] w-full" value={text} placeholder="/home/me/code"
           onChange={(e) => setText(e.target.value)} />
         <button className="btn btn-primary mt-2" onClick={() => void save({ allowed_dirs: text.split('\n').map((l) => l.trim()).filter(Boolean) }, 'Folders saved.')}>

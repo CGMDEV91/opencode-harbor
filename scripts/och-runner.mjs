@@ -16,6 +16,7 @@ import { ownProviders } from './och-runner-own.mjs'
 import { readUsage } from './och-runner-usage.mjs'
 import { claudeHomes } from './claude-office-plugin.mjs'
 import { HOST } from './plan-side.mjs'
+import { findOpenCode } from './och-runner-control.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const PROTOCOL = 1
@@ -563,6 +564,7 @@ export class OpenCodeServer {
     this.child = null
     this.stopping = false
     this.attempt = 0
+    this.failed = null   // why OpenCode last failed to start, told to the dashboard
   }
 
   get auth() { return 'Basic ' + Buffer.from(`opencode:${this.password}`).toString('base64') }
@@ -578,20 +580,23 @@ export class OpenCodeServer {
     child.stdout.on('data', (d) => {
       out += d
       const m = out.match(/listening on (http:\/\/127\.0\.0\.1:\d+)/)
-      if (m && !this.url) { this.url = m[1]; this.attempt = 0; log(`OpenCode server on ${this.url}`); this.onState(true) }
+      if (m && !this.url) { this.url = m[1]; this.attempt = 0; this.failed = null; log(`OpenCode server on ${this.url}`); this.onState(true) }
     })
-    child.stderr.on('data', () => {})
+    let err = ''
+    child.stderr.on('data', (d) => { err = (err + d).slice(-2000) })
     child.on('exit', (code) => {
       if (this.child !== child) return
       this.child = null
       this.url = null
       this.onState(false)
       if (this.stopping) return
+      const last = err.trim().split(/\r?\n/).filter(Boolean).pop() ?? ''
+      this.failed = last ? last.slice(0, 200) : `exit code ${code}`
       const wait = Math.min(60, 2 ** this.attempt++) * 1000
-      log(`OpenCode server stopped (${code}); starting again in ${wait / 1000} s`)
+      log(`OpenCode server stopped (${code}); starting again in ${wait / 1000} s${err.trim() ? `\n${err.trim()}` : ''}`)
       setTimeout(() => { if (!this.stopping && !this.child) this.start() }, wait)
     })
-    child.on('error', (err) => log(`Cannot start ${this.bin}: ${err.message}`))
+    child.on('error', (e) => { this.failed = `cannot run ${this.bin} (${e.message})`; log(`Cannot start ${this.bin}: ${e.message}`) })
   }
 
   async stop() {
@@ -610,15 +615,22 @@ export class OpenCodeServer {
   /** `{ wait: false }` is for calls that last as long as a turn (command, shell, summary): the caller does not await
    *  them, and they get a long limit so a slow model is not cut off by us. */
   async fetchJson(method, route, body, { wait = true } = {}) {
-    if (!this.url) throw new OpError(503, 'The OpenCode server is starting. Try again in a few seconds.')
-    const res = await fetch(this.url + route, {
-      method, signal: AbortSignal.timeout(wait ? 25_000 : 30 * 60_000),
-      headers: { authorization: this.auth, ...(body ? { 'content-type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    })
-    const text = await res.text()
-    if (!res.ok) throw new OpError(res.status === 404 ? 404 : 502, `OpenCode answered ${res.status}.`)
-    return text ? JSON.parse(text) : null
+    if (!this.url) throw new OpError(503, this.failed ? `OpenCode does not start: ${this.failed} (see data/runner.log).` : 'The OpenCode server is starting. Try again in a few seconds.')
+    let res, text
+    try {
+      res = await fetch(this.url + route, {
+        method, signal: AbortSignal.timeout(wait ? 25_000 : 30 * 60_000),   // under the server's 30 s, so this message is the one shown
+        headers: { authorization: this.auth, ...(body ? { 'content-type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+      text = await res.text()
+    } catch (err) {
+      // The first start of a new OpenCode installs its packages and can take a minute: a timeout is not a broken runner.
+      if (err?.name === 'TimeoutError') throw new OpError(504, 'OpenCode took too long to answer (its first start can take a minute). Try again.')
+      throw new OpError(503, `Could not reach OpenCode: ${err?.cause?.code || err?.message || 'no answer'}.`)
+    }
+    if (!res.ok) throw new OpError(res.status === 404 ? 404 : 502, `OpenCode answered ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}.`)
+    try { return text ? JSON.parse(text) : null } catch { throw new OpError(502, 'OpenCode answered something that is not JSON.') }
   }
 }
 
@@ -640,7 +652,10 @@ export function usageSides(host = HOST, homes = claudeHomes) {
   try { return homes(host).map((h) => ({ side: h.side === 'linux' && host === 'mac' ? 'mac' : h.side, home: path.dirname(h.dir) })) } catch { return [{ side: host, home: os.homedir() }] }
 }
 
-export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCODE || 'opencode' } = {}) {
+export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCODE || findOpenCode(MACHINE === 'mac' ? 'linux' : MACHINE) } = {}) {
+  if (!bin) { log('OpenCode is not installed on this computer (https://opencode.ai). Install it, then run: och runner start'); return 1 }
+  // Node 22 has WebSocket built in; older ones cannot connect to the dashboard.
+  if (typeof WebSocket !== 'function') { log(`Node.js ${process.versions.node} is too old for the runner: install Node.js 22 or newer.`); return 1 }
   const port = env.OCH_PORT || '8787'
   const token = env.OCH_API_TOKEN
   if (!token) { log('No OCH_API_TOKEN in .env: run och setup first.'); return 1 }
@@ -719,7 +734,8 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
       if (!op || !Object.hasOwn(ops, frame.op)) throw new OpError(400, 'Unknown operation.')
       send({ t: 'res', id: frame.id, ok: true, data: await op(frame.args ?? {}) })
     } catch (err) {
-      send({ t: 'res', id: frame.id, ok: false, status: err.status ?? 502, error: err instanceof OpError ? err.message : 'The runner failed.' })
+      if (!(err instanceof OpError)) log(`${frame.op} failed: ${err?.stack || err}`)   // the dashboard only says it failed: the log says why
+      send({ t: 'res', id: frame.id, ok: false, status: err.status ?? 502, error: err instanceof OpError ? err.message : 'The runner failed (see data/runner.log).' })
     }
   }
 

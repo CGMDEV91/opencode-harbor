@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { RUNNER_FILES, runnerCode, runnerControl } from './och-runner-control.mjs'
+import { RUNNER_FILES, findOpenCode, runnerCode, runnerControl, runnerMessage } from './och-runner-control.mjs'
 
 /** A throwaway install with the runner scripts, and a runner stand-in: a real idle node process, so stop() kills a real pid. */
 function install() {
@@ -89,4 +89,39 @@ test('a dead recorded pid is not running, and no OpenCode means no runner', asyn
   assert.equal(ctl.pid(), null)
   assert.equal(await ctl.refresh(), 'no-opencode')
   await cleanup()
+})
+
+test('findOpenCode finds the one OpenCode installed in ~/.opencode/bin when the PATH does not have it yet', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-home-'))
+  const bin = path.join(home, '.opencode', 'bin', 'opencode')
+  fs.mkdirSync(path.dirname(bin), { recursive: true })
+  fs.writeFileSync(bin, '')
+  try {
+    assert.equal(findOpenCode('linux', { home, works: (b) => b === bin, which: (b) => b }), bin)
+    assert.equal(findOpenCode('linux', { home, works: () => false, which: (b) => b }), null)
+    assert.equal(findOpenCode('linux', { home, works: (b) => b === 'opencode', which: () => '/usr/bin/opencode' }), 'opencode')
+  } finally { fs.rmSync(home, { recursive: true, force: true }) }
+})
+
+test('findOpenCode in WSL skips the Windows OpenCode', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-home-'))
+  try {
+    assert.equal(findOpenCode('wsl', { home, works: () => true, which: () => '/mnt/c/Users/me/opencode' }), null)
+  } finally { fs.rmSync(home, { recursive: true, force: true }) }
+})
+
+test('start passes the OpenCode found to the runner, and says why it cannot start', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'och-runner-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  let given = null
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+  t.after(() => child.kill('SIGKILL'))
+  const ctl = runnerControl(root, 'linux', { findOpenCode: () => '/home/me/.opencode/bin/opencode', spawnRunner: (bin) => { given = bin; return child.pid } })
+  assert.equal(ctl.start(), 'started')
+  assert.equal(given, '/home/me/.opencode/bin/opencode')
+  await ctl.stop()
+  assert.equal(runnerControl(root, 'linux', { findOpenCode: () => null }).start(), 'no-opencode')
+  assert.equal(runnerControl(root, 'linux', { nodeOk: () => false, findOpenCode: () => 'opencode' }).start(), 'old-node')
+  assert.match(runnerMessage('no-opencode', 'data/runner.log')[1], /och runner start/)
+  assert.equal(runnerMessage('stopped', 'x'), null)
 })
