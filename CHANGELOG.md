@@ -2,6 +2,13 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.32.0 - The installer installs what is missing
+
+- **The installer offers to install everything OpenCode Harbor needs**, one by one and only after you say yes: Node.js 22+ (nvm on Linux/WSL/macOS, winget on Windows), Docker and Docker Compose, the Docker engine, OpenCode and Git. It says why each one is needed and the command it would run.
+- **OpenCode is now required on a first install**, on the same side as the installer (in WSL, a Windows-only OpenCode is not enough): the Agents chat runs it there. Installed from the installer, it is found at once, without opening a new terminal.
+- If you say no to something required, the installer stops with **"OpenCode Harbor could not be installed because these dependencies are required: …"** and changes nothing. When something was installed but this terminal cannot use it yet (Docker needs a new login, Node.js on Windows a new terminal), it says what to do.
+- An update of an existing install (`och start`) still only recommends OpenCode.
+
 ## 0.31.2 - Node.js 22 or newer
 
 - **The installer and `och start` now ask for Node.js 22 or newer** (it was 18). The Agents chat's runner needs it to connect to the dashboard; with an older Node the chat could not work. If yours is older, the check says so and how to update it (`nvm install --lts` or https://nodejs.org).

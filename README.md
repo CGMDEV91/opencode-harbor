@@ -48,7 +48,7 @@ OpenCode normally uses one key per provider. OpenCode Harbor runs a small **loca
 ## 🚀 Install
 
 **You need:** [OpenCode](https://opencode.ai), [Docker](https://www.docker.com/products/docker-desktop/) (running), [Node.js](https://nodejs.org) 22+ and, to update easily, [Git](https://git-scm.com/downloads).
-Nothing else: the app runs inside Docker.
+Nothing else: the app runs inside Docker. **Missing any of them?** The installer says why each one is needed and offers to install it for you (only after you say yes); Node.js too, with nvm on Linux/WSL/macOS or winget on Windows. If you say no to one that is required, it stops and tells you which.
 
 **1. Download it**
 

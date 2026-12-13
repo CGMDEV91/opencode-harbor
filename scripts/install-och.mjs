@@ -271,6 +271,28 @@ async function uninstall(win, unix) {
   return 0
 }
 
+// ---------------------------------------------------------------- requirements
+/** Offers to install, one by one, each requirement that is missing or recommended and has a command for this computer.
+ *  Only with a yes; the command runs in this terminal (sudo or winget may ask too). Returns the ids it tried. */
+async function offerInstalls(found) {
+  const tried = []
+  for (const c of found.filter((x) => x.status !== 'ok' && x.install)) {
+    const required = c.status === 'missing'
+    console.log(`\n  ${required ? red('✘') : yellow('!')} ${bold(c.name)} is ${required ? 'required' : 'recommended'}: ${c.why}`)
+    console.log(dim(`    It would run: ${c.install}`))
+    if (!(await confirm(`Install ${c.name} now?`, true))) {
+      if (!required) warn(`${c.name} not installed: you can install it later (${c.fix})`)
+      continue
+    }
+    tried.push(c.id)
+    const r = HOST === 'windows'
+      ? spawnSync('cmd.exe', ['/d', '/s', '/c', c.install], { stdio: 'inherit' })
+      : spawnSync('bash', ['-c', c.install], { stdio: 'inherit' })
+    r.status === 0 ? ok(`${c.name} installed`) : warn(`Installing ${c.name} failed (see above). You can install it by hand: ${c.fix}`)
+  }
+  return tried
+}
+
 // ---------------------------------------------------------------- main
 async function main() {
   if (COMMANDS_ONLY) {
@@ -290,11 +312,31 @@ async function main() {
   const up = await serverUp()
   if (!UNINSTALL) {
     step('Checking requirements')
-    const found = await checks({ ports: [port(), readEnv().OCH_DASHBOARD_PORT || '8788'], running: up })
+    const check = () => checks({ ports: [port(), readEnv().OCH_DASHBOARD_PORT || '8788'], running: up, requireOpenCode: !up })
+    let found = await check()
     printChecks(found)
-    const ready = printFixes(found)
-    if (!ready && !CHECK) {
-      fail('Nothing was changed. Install the items above, then close this terminal and open a new one (so it finds them) and run the installer again:')
+    if (!CHECK && process.stdin.isTTY && found.some((c) => c.status !== 'ok' && c.install)) {
+      const tried = await offerInstalls(found)
+      if (tried.length) {
+        step('Checking requirements again')
+        found = await check()
+        printChecks(found)
+      }
+      const missing = found.filter((c) => c.status === 'missing')
+      if (missing.length) {
+        printFixes(found)
+        const pending = missing.filter((c) => tried.includes(c.id))
+        const refused = missing.filter((c) => !tried.includes(c.id))
+        if (refused.length) fail(`OpenCode Harbor could not be installed because these dependencies are required: ${refused.map((c) => c.name).join(', ')}.`)
+        // Installed, but this terminal (or this login) cannot use it yet.
+        for (const c of pending) warn(`${c.name} was installed, but cannot be used from this terminal yet. ${c.after}`)
+        console.log(dim(`  Nothing of OpenCode Harbor was changed. Run again: ${HOST === 'windows' ? 'install-och.cmd' : './install-och.sh'}`))
+        return 1
+      }
+    } else if (!printFixes(found) && !CHECK) {
+      const missing = found.filter((c) => c.status === 'missing')
+      fail(`OpenCode Harbor could not be installed because these dependencies are required: ${missing.map((c) => c.name).join(', ')}.`)
+      console.log(dim('  Install the items above, then close this terminal and open a new one (so it finds them) and run the installer again:'))
       console.log(`      ${HOST === 'windows' ? 'install-och.cmd' : './install-och.sh'}`)
       return 1
     }
