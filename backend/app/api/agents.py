@@ -29,6 +29,7 @@ from app.security.auth import REMOTE_HEADER, is_remote, require_admin, require_l
 from app.api.models import readiness
 from app.models import ModelAlias
 from app.services import runners as rn
+from app.services import ui_settings
 from app.services import sections
 from app.services.autoswitch import AUTOSWITCH_ID as AUTOSWITCH, AUTOSWITCH_IDS, AUTOSWITCH_NAME
 
@@ -56,7 +57,11 @@ def _defaults(settings: Settings) -> list[str]:
 
 
 def _config(db: Session, settings: Settings) -> dict:
-    return rn.load(db, _defaults(settings))
+    cfg = rn.load(db, _defaults(settings))
+    # Which computer's sessions the chat reads for each client (Settings > Chat sessions): auto, or wsl / windows / linux / mac.
+    stored = ui_settings.load(db)
+    cfg["sources"] = {c: stored.get(f"{c}_session_side", "auto") for c in rn.CLIENTS}
+    return cfg
 
 
 def hub(request: Request) -> rn.RunnerHub:
@@ -162,8 +167,9 @@ def list_runners(request: Request, _: dict = Depends(access)):
 
 
 @router.get("/{runner}/projects")
-async def projects(request: Request, runner: str = PathParam(pattern=RUNNER_ID), cfg: dict = Depends(access)):
-    data = await _call(request, runner, "projects", {})
+async def projects(request: Request, runner: str = PathParam(pattern=RUNNER_ID), client: str = Query("opencode", pattern=r"^(opencode|claude)$"),
+                   cfg: dict = Depends(access)):
+    data = await _call(request, runner, "projects", {"client": client})
     return [p for p in data or [] if isinstance(p, dict) and rn.inside(p.get("worktree"), cfg["allowed_dirs"])]
 
 

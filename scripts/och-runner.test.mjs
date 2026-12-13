@@ -471,3 +471,12 @@ test('a general chat in OpenCode: no tool that changes the computer, the web ans
   assert.equal(await auto.handle(asked('per_x', 'ses_chat', 'bash', chats)), true)   // a chat never asks
   assert.deepEqual(oc.calls.at(-1)[2], { reply: 'reject' })
 })
+
+test('the projects of Claude Code are the folders it has sessions in, inside the allowed ones; OpenCode keeps its own list', async () => {
+  const oc = fakeOpenCode({ 'GET /project': [{ id: 'a', worktree: '/home/me/code/app' }] })
+  const claude = { projects: () => [{ id: 'x', worktree: '/home/me/code/claude-only', updated: 5 }, { id: 'y', worktree: '/srv/secret', updated: 9 }] }
+  const ops = operations(oc.fetchJson, () => ALLOWED, async () => {}, claude)
+  assert.deepEqual((await ops.projects({ client: 'claude' })).map((p) => p.worktree), ['/home/me/code/claude-only'])
+  assert.deepEqual((await ops.projects({})).map((p) => p.worktree), ['/home/me/code/app'])
+  await assert.rejects(operations(oc.fetchJson, () => ALLOWED, async () => {}).projects({ client: 'claude' }), (e) => e.status === 404)
+})

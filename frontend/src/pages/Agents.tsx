@@ -18,7 +18,9 @@ import { api, apiUrl, request, saveBlob, saveFile } from '../services/api'
 import { ask } from '../components/confirm'
 
 export type Runner = { id: string; machine: string; client: string; versions: Record<string, string | null>; since: number; server: boolean; chats?: string | null }
-export type AgentSettings = { remote: boolean; remote_bypass: boolean; allowed_dirs: string[]; from_remote: boolean; runners: Runner[]; hidden_providers?: string[] }
+export type AgentSettings = { remote: boolean; remote_bypass: boolean; allowed_dirs: string[]; from_remote: boolean; runners: Runner[]; hidden_providers?: string[]
+  /** Settings > Chat sessions: per client, `auto` or the side (wsl, windows, linux, mac) whose runner serves its sessions. */
+  sources?: Partial<Record<Client, string>> }
 type Session = { id: string; title: string; directory: string; updated: number; status: string; client?: Client; mode?: Mode }
 type Agent = { name: string; description: string; mode: string }
 type Models = { default: Record<string, string>; providers: { id: string; name: string; models: ModelEntry[] }[] }
@@ -469,6 +471,7 @@ export default function Agents() {
   const [message, setMessage] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'access' | 'help' | 'providers' | 'folder' | null>(null)
   const [attached, setAttached] = useState<Attached[]>([])
+  const [draft, setDraft] = useState('')   // the folder a new session is being written in (not saved until its first message)
   const [added, setAdded] = useState<string[]>([])   // folders picked for a new session, listed before their first message
   const [folded, setFolded] = useState(() => localStorage.getItem('och-chat-folded') === '1')
   const fold = (v: boolean) => { setFolded(v); localStorage.setItem('och-chat-folded', v ? '1' : '0') }
@@ -489,11 +492,22 @@ export default function Agents() {
 
   const blocked = !!settings && settings.from_remote && !settings.remote
   const list = runners ?? settings?.runners ?? []
-  useEffect(() => { if (!list.some((r) => r.id === runner)) setRunner(list[0]?.id ?? '') }, [list, runner])
+  // Each client's sessions come from the computer chosen for it in Settings > Chat sessions (auto: the first connected,
+  // or the one picked here). A chosen side with no runner shows nothing from another side: that would be other sessions.
+  const source = settings?.sources?.[client] ?? 'auto'
+  const wanted = source === 'auto' ? undefined : list.find((r) => r.machine === source)
+  const missingSource = source !== 'auto' && !wanted
+  useEffect(() => {
+    if (!settings) return
+    if (source !== 'auto') { const id = wanted?.id ?? ''; if (runner !== id) setRunner(id); return }
+    if (!list.some((r) => r.id === runner)) setRunner(list[0]?.id ?? '')
+  }, [settings, list, runner, source, wanted?.id])
   const current = list.find((r) => r.id === runner)
+  // Until the runner of the chosen side is the one selected, nothing is asked of the old one (other sessions).
+  const settled = source === 'auto' || runner === (wanted?.id ?? '')
   const hasClaude = Boolean(current?.versions.claude)
   useEffect(() => { if (client === 'claude' && current && !hasClaude) setClient('opencode') }, [client, current, hasClaude])
-  const ready = !!current && (client === 'claude' || current.server)
+  const ready = settled && !!current && (client === 'claude' || current.server)
   const base = `/agents/${runner}`
   const fail = (e: unknown) => setMessage(`✕ ${(e as Error).message}`)
   const where = useCallback((extra = '') => `?directory=${enc(dir)}&client=${client}${extra}`, [dir, client])
@@ -511,8 +525,11 @@ export default function Agents() {
   /** Every new session starts in Ask; a mode chosen for a session lasts until logging out or the app restarts. */
   const startMode = useCallback((_c: Client = client): Mode => 'ask', [client])   // eslint-disable-line @typescript-eslint/no-unused-vars
   /** No session open: nothing of the one before (its mode above all) goes on to the next new session. */
-  const clearChat = (c: Client = client) => { setChat(emptyChat()); setMode(startMode(c)) }
+  const clearChat = (c: Client = client) => { setChat(emptyChat()); setMode(startMode(c)); setDraft('') }
   const sessions = byDir[dir] ?? []
+  /** Only projects that have sessions are drawn (a project whose last session is deleted leaves the tree). The one a new
+   *  session is being written in stays, so it can be written. */
+  const visibleFolders = folders.filter((f) => (byDir[f]?.length ?? 0) > 0 || (f === draft && !chat.session))
   const setSessions = (change: (all: Session[]) => Session[]) => setByDir((m) => ({ ...m, [dir]: change(m[dir] ?? []) }))
   // General conversations use the runner's own folder; projects use one of the allowed folders.
   useEffect(() => {
@@ -558,24 +575,30 @@ export default function Agents() {
 
   useEffect(() => {
     setProjects(null)
-    if (!runner || !current?.server) return
-    api<{ worktree: string }[]>(`${base}/projects`).then((p) => setProjects(p.map((x) => x.worktree)), () => setProjects([]))
-  }, [runner, base, current?.server])
+    if (!runner || !settled || (client === 'opencode' && !current?.server)) return
+    // The folders that have sessions in the client chosen, on the computer chosen: OpenCode's projects or Claude Code's.
+    api<{ worktree: string }[]>(`${base}/projects?client=${client}`).then((p) => setProjects(p.map((x) => x.worktree)), () => setProjects([]))
+  }, [runner, base, current?.server, client, settled])
 
   // The open folder's sessions, and in the projects view those of every unfolded project too.
-  const shown = useMemo(() => [...new Set([dir, ...(view === 'projects' ? expanded.filter((f) => folders.includes(f)) : [])])].filter(Boolean),
-    [dir, view, expanded, folders])
+  // In the projects view every folder is listed: a project with no sessions is not drawn, so each one has to be known.
+  const shown = useMemo(() => [...new Set([dir, ...(view === 'projects' ? folders : [])])].filter(Boolean),
+    [dir, view, folders])
   /** Every list shown, or only those of some folders (an event said something changed there). */
+  const asked = useRef<{ n: number; by: Record<string, number> }>({ n: 0, by: {} })   // the latest request of each folder
   const loadSessions = useCallback(async (only?: string[]) => {
     if (!runner || !ready) { setByDir({}); return }
     const dirs = only ? shown.filter((d) => only.includes(d)) : shown
     if (!dirs.length) return
+    const mine = ++asked.current.n
+    for (const d of dirs) asked.current.by[d] = mine
     try {
       const lists = await Promise.all(dirs.map((d) => api<Session[]>(`${base}/sessions?directory=${enc(d)}&client=${client}`)))
       if (clientRef.current !== client) return   // switched meanwhile: these are the other client's
       lists.forEach((l, i) => { if (Array.isArray(l)) for (const x of l) dirOf.current[x.id] = dirs[i] })
-      const fresh = Object.fromEntries(dirs.map((d, i) => [d, Array.isArray(lists[i]) ? lists[i] : []]))
-      setByDir((m) => (only ? { ...m, ...fresh } : fresh))
+      // A slower, older request of a folder never replaces the answer of a newer one (a session deleted a moment ago).
+      const fresh = Object.fromEntries(dirs.map((d, i) => [d, Array.isArray(lists[i]) ? lists[i] : []]).filter(([d]) => asked.current.by[d as string] === mine))
+      setByDir((m) => (only ? { ...m, ...fresh } : { ...Object.fromEntries(Object.entries(m).filter(([d]) => dirs.includes(d))), ...fresh }))
     } catch (e) { fail(e) }
   }, [runner, base, ready, shown, client])
   const loadRef = useRef(loadSessions)
@@ -817,6 +840,7 @@ export default function Agents() {
   /** A new conversation always starts on the first model of the list (Autoswitch when it is on). */
   function newSession(folder = dir) {
     fresh.current = true
+    setDraft(folder)
     if (folder !== dir) { restored.current.add(`${client}|${folder}`); setDir(folder); unfold(folder) }
     setChat(emptyChat(null))
     setMode(startMode())
@@ -975,7 +999,7 @@ export default function Agents() {
           ))}
         </div>
       )}
-      {list.length > 1 && <Select label="Computer" value={runner} onChange={setRunner}
+      {list.length > 1 && source === 'auto' && <Select label="Computer" value={runner} onChange={setRunner}
         options={list.map((r) => ({ value: r.id, label: `${MACHINE[r.machine] ?? r.machine}` }))} />}
       <div className="flex items-center justify-between gap-2">
       <div className="chat-views" role="tablist" aria-label="Conversations">
@@ -997,7 +1021,7 @@ export default function Agents() {
         </>
       ) : (
         <ul className="chat-projects" aria-label="Projects">
-          {folders.map((f) => {
+          {visibleFolders.map((f) => {
             const unfolded = expanded.includes(f)
             const name = short(f).split(/[\\/]/).filter(Boolean).pop() || f
             const working = (byDir[f] ?? []).some(isBusy) || Object.entries(live).some(([id, on]) => on && dirOf.current[id] === f)
@@ -1020,6 +1044,9 @@ export default function Agents() {
             )
           })}
           {!folders.length && <li className="muted px-2 text-xs">No project folders yet: add one in Access (the gear).</li>}
+          {!!folders.length && !visibleFolders.length && folders.every((f) => byDir[f]) && (
+            <li className="muted px-2 text-xs">No sessions yet. Press New to start one in a project.</li>
+          )}
         </ul>
       )}
       {current && (client === 'opencode' || hasClaude) && (
@@ -1088,6 +1115,7 @@ export default function Agents() {
       <ErrorBox error={error} />
       <Banner message={message} onClose={() => setMessage(null)} />
       {blocked && notice('lock', <>The chat works only on the computer itself until you tick <b>Also through Remote</b> in its access settings, there.</>)}
+      {!blocked && list.length > 0 && missingSource && notice('power', <>No OpenCode Harbor runner on {MACHINE[source] ?? source} for {CLIENT_LABEL[client]}. On that side run <code>och start</code>, or change the side in Settings, Chat sessions.</>)}
       {!blocked && list.length === 0 && notice('power', <>No runner connected. On this computer run <code>och runner start</code> (<code>och start</code> starts it too).</>)}
       {!blocked && list.length > 0 && settings.allowed_dirs.length === 0 && (
         settings.from_remote

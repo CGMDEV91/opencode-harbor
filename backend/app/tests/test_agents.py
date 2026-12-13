@@ -617,3 +617,14 @@ def test_the_chat_modes_end_with_the_login_and_with_each_start_of_the_app(client
         assert welcome["boot"] == rn.BOOT and len(rn.BOOT) == 16   # a new id each time the app starts
         assert client.post("/api/auth/logout", headers={"x-ocm-csrf": "1"}).status_code == 200
         assert json.loads(ws.receive_text()) == {"t": "reset_modes"}
+
+
+def test_chat_sessions_come_from_the_side_chosen_in_settings_per_client(client):
+    base = client.get("/api/agents/settings", headers=ADMIN).json()
+    assert base["sources"] == {"opencode": "auto", "claude": "auto"}
+    put = client.put("/api/settings", headers=ADMIN, json={"claude_session_side": "windows", "opencode_session_side": "wsl"})
+    assert put.status_code == 200 and put.json()["claude_session_side"] == "windows"
+    assert client.get("/api/agents/settings", headers=ADMIN).json()["sources"] == {"opencode": "wsl", "claude": "windows"}
+    assert client.put("/api/settings", headers=ADMIN, json={"claude_session_side": "the moon"}).status_code == 422
+    client.put("/api/settings", headers=ADMIN, json={"claude_session_side": "auto", "opencode_session_side": "auto"})
+    assert client.get("/api/agents/settings", headers=ADMIN).json()["sources"] == {"opencode": "auto", "claude": "auto"}

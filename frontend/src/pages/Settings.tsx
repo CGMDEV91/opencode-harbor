@@ -1,6 +1,7 @@
 import { Select } from '../components/select'
 import { useEffect, useState } from 'react'
 import { AutoSwitch } from '../components/AutoSwitch'
+import { ChatSources } from '../components/ChatSources'
 import { PlanSources } from '../components/PlanSources'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
@@ -13,7 +14,7 @@ type S = {
   opencode_config_filename: string; opencode_format: string; effective_format: string; format_source: string
   quota_thresholds: number[]; muted_kinds: string[]; notification_kinds: string[]; webhook_enabled: boolean
   limit_error_status_long: number; log_retention: Retention; external_usage: boolean | null; repair_tool_calls?: boolean
-  claude_plan_side?: string; codex_plan_side?: string
+  claude_plan_side?: string; codex_plan_side?: string; opencode_session_side?: string; claude_session_side?: string
 }
 
 type Retention = 'session' | '7d' | '30d'
@@ -34,6 +35,8 @@ export default function Settings() {
   const [repair, setRepair] = useState(true)
   const [claudeSide, setClaudeSide] = useState('auto')
   const [codexSide, setCodexSide] = useState('auto')
+  const [chatOpencode, setChatOpencode] = useState('auto')
+  const [chatClaude, setChatClaude] = useState('auto')
   const [message, setMessage] = useState<string | null>(null)
 
   useEffect(() => {
@@ -47,6 +50,8 @@ export default function Settings() {
     setRepair(data.repair_tool_calls !== false)
     setClaudeSide(data.claude_plan_side ?? 'auto')
     setCodexSide(data.codex_plan_side ?? 'auto')
+    setChatOpencode(data.opencode_session_side ?? 'auto')
+    setChatClaude(data.claude_session_side ?? 'auto')
   }, [data])
 
   async function run(fn: () => Promise<string>) {
@@ -59,7 +64,7 @@ export default function Settings() {
   const save = () => run(async () => {
     await api('/settings', 'PUT', {
       opencode_format: format, opencode_config_filename: filename, muted_kinds: muted, log_retention: retention, external_usage: outside, repair_tool_calls: repair,
-      claude_plan_side: claudeSide, codex_plan_side: codexSide,
+      claude_plan_side: claudeSide, codex_plan_side: codexSide, opencode_session_side: chatOpencode, claude_session_side: chatClaude,
       quota_thresholds: thresholds.split(',').map((t) => Number(t.trim())).filter(Boolean),
     })
     await reload()
@@ -123,6 +128,9 @@ export default function Settings() {
           </Card>
           <Card title="Plan usage" subtitle="Where the share used of your Claude and ChatGPT plans is read, when Claude Code or Codex is logged in on more than one side (WSL and Windows).">
             <PlanSources claude={claudeSide} codex={codexSide} onClaude={setClaudeSide} onCodex={setCodexSide} />
+          </Card>
+          <Card title="Chat sessions" subtitle="Whose OpenCode and Claude Code sessions the Chat shows, when they live on more than one side (WSL and Windows). Each side keeps its own sessions: the chat reads the runner of the side you choose, so they match what OpenCode and Claude Code show there.">
+            <ChatSources opencode={chatOpencode} claude={chatClaude} onOpencode={setChatOpencode} onClaude={setChatClaude} />
           </Card>
           <Card title="Notifications" help={HELP.notificationSettings}>
             <Field label="Quota warning thresholds (%)" hint="Only against known limits."><input className="input" value={thresholds} onChange={(e) => setThresholds(e.target.value)} /></Field>

@@ -2,6 +2,14 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.30.0 - The chat's sessions match OpenCode and Claude Code
+
+- **New in Settings, Chat sessions**: choose, for OpenCode and for Claude Code apart, whose sessions the chat shows: **WSL**, **Windows** or Automatic (the first computer connected). The chat reads the runner of that side, so the sessions, the projects and the models are those OpenCode and Claude Code have there. A side with no runner says so (start OpenCode Harbor there with `och start`) instead of showing another side's sessions.
+- **Claude Code in the chat now lists every session it has in a folder on that side**, also the ones started in a terminal or in the Claude app (before, only those started from this chat). The projects of the tree come from where Claude Code actually has sessions, not from OpenCode's list.
+- **The tree only shows projects that have sessions.** A project whose last session is deleted leaves the tree; **New** still starts a session in any folder.
+- **Fixed**: a slow, older answer could put a deleted session back in the list for a moment.
+- Codex is not part of this: the chat has no Codex tab.
+
 ## 0.29.1 - The chat app really installs the chat
 
 - **Fixed**: choosing **Only the chat** could still install the whole dashboard. The page told the browser which app to install with a small script that a phone could keep in its cache as an older copy. The chat app now installs from a page of its own (`chat.html`) that names it directly, and the pages and that script are never kept stale. If you installed the whole dashboard by mistake, remove that icon and install **Only the chat** again.

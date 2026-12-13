@@ -132,9 +132,11 @@ let settings: AgentSettings
 let calls: { path: string; method: string; body: any }[]
 let sessions: { id: string; title: string; directory: string; updated: number; status: string }[]
 let recent: { label: string }[]
+let emptyDirs: string[]   // folders with no sessions
 
 beforeEach(() => {
   recent = [{ label: 'Groq A / Old' }, { label: 'Groq B / Llama' }]
+  emptyDirs = []
   settings = { remote: false, remote_bypass: false, allowed_dirs: ['/home/me/code'], from_remote: false, runners: [RUNNER] }
   sessions = [{ id: S, title: 'Fix the build', directory: '/home/me/code', updated: Date.now(), status: 'idle' }]
   calls = []
@@ -150,7 +152,7 @@ beforeEach(() => {
     if (method === 'POST' && path.endsWith('/sessions')) return json({ id: 'ses_new' })
     if (path.includes('/sessions?') && path.includes(encodeURIComponent('/home/me/code/app'))) return json([{ id: 'ses_app', title: 'App work', directory: '/home/me/code/app', updated: 1, status: 'idle' }])
     if (path.includes('/sessions?') && path.includes(encodeURIComponent(CHATS))) return json([{ id: 'ses_chat', title: 'Recipe ideas', directory: CHATS, updated: 1, status: 'idle' }])
-    if (path.includes('/sessions?')) return json(sessions)
+    if (path.includes('/sessions?')) return json(emptyDirs.some((d) => path.includes(`directory=${encodeURIComponent(d)}`)) ? [] : sessions)
     if (path.includes('/messages')) return json([{ info: { id: 'msg_a', sessionID: S, role: 'assistant', agent: 'build', time: { created: 1 } },
       parts: [{ id: 'p1', messageID: 'msg_a', type: 'text', text: 'Earlier **answer**, see `docs/report.pdf`' },
         { id: 'p2', messageID: 'msg_a', type: 'tool', tool: 'write', state: { status: 'completed', input: { filePath: '/home/me/code/notes.md' } } }] }])
@@ -268,6 +270,53 @@ describe('Chat page', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/agents/0123abcd/sessions')).toBe(true))
     expect(calls.find((c) => c.method === 'POST' && c.path === '/agents/0123abcd/sessions')!.body).toEqual({ directory: CHATS, client: 'opencode' })
     expect(JSON.parse(localStorage.getItem('och-chat-state')!).view).toBe('chats')
+  })
+
+  it('a project with no sessions is not in the tree, and one whose sessions are all deleted leaves it', async () => {
+    settings = { ...settings, allowed_dirs: ['/home/me/code', '/home/me/empty'] }
+    emptyDirs = ['/home/me/empty']
+    render(<Agents />)
+    await screen.findByText('Fix the build')
+    expect(screen.getByRole('button', { name: 'New session in code' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'New session in empty' })).toBeNull()
+    expect(screen.queryByText('No sessions yet.')).toBeNull()
+    // The last session of a project is deleted: its project is gone from the tree.
+    sessions = []
+    fireEvent.click(screen.getByRole('button', { name: /Delete/ }))
+    await answer(true)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'New session in code' })).toBeNull())
+    // (the fixture's `app` project always has its own session, so it stays: it has sessions)
+    expect(screen.getByRole('button', { name: 'New session in app' })).toBeTruthy()
+  })
+
+  it('a project is back in the tree when a new session is started in it', async () => {
+    settings = { ...settings, allowed_dirs: ['/home/me/code', '/home/me/empty'] }
+    emptyDirs = ['/home/me/empty']
+    render(<Agents />)
+    await screen.findByText('Fix the build')
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    const list = await screen.findByRole('list', { name: 'Choose a project' })
+    fireEvent.click(within(list).getByText('empty'))
+    expect(await screen.findByRole('button', { name: 'New session in empty' })).toBeTruthy()   // there to be written in
+  })
+
+  it('each client reads the computer chosen for it in Settings, and a side with no runner shows nothing from another', async () => {
+    const WIN = { ...RUNNER, id: 'f00dbeef', machine: 'windows', since: 1 }
+    settings = { ...settings, runners: [RUNNER, WIN], sources: { opencode: 'wsl', claude: 'windows' } }
+    render(<Agents />)
+    await screen.findByText('Fix the build')
+    expect(calls.some((c) => c.path.startsWith('/agents/0123abcd/sessions?'))).toBe(true)
+    expect(screen.queryByLabelText('Computer')).toBeNull()   // the side is decided in Settings
+    calls.length = 0
+    fireEvent.click(screen.getByRole('tab', { name: 'Claude Code' }))
+    await waitFor(() => expect(calls.some((c) => c.path.startsWith('/agents/f00dbeef/projects?client=claude'))).toBe(true))
+    expect(calls.some((c) => c.path.startsWith('/agents/0123abcd/sessions?') && c.path.includes('client=claude'))).toBe(false)
+    cleanup()
+    settings = { ...settings, runners: [RUNNER], sources: { opencode: 'wsl', claude: 'windows' } }
+    localStorage.setItem('och-chat-state', JSON.stringify({ client: 'claude', view: 'projects' }))
+    render(<Agents />)
+    expect(await screen.findByText(/No OpenCode Harbor runner on Windows for Claude Code/)).toBeTruthy()
+    expect(screen.queryByText('Fix the build')).toBeNull()
   })
 
   it('New session asks which project: one of the tree, or another folder added to the allowed ones', async () => {

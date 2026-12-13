@@ -22,6 +22,20 @@ export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 /** Claude Code's folder name for a project: every character that is not a letter or a digit becomes '-'. */
 export const projectSlug = (dir) => dir.replace(/[^A-Za-z0-9]/g, '-')
 
+/** The folder a session was run in, from the first lines of its file that say so. */
+export function cwdOf(file) {
+  let head = ''
+  try {
+    const fd = fs.openSync(file, 'r')
+    try { const buf = Buffer.alloc(65536); head = buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, 0)).toString('utf8') } finally { fs.closeSync(fd) }
+  } catch { return null }
+  for (const raw of head.split('\n')) {
+    if (!raw.includes('"cwd":"')) continue
+    try { const d = JSON.parse(raw); if (typeof d.cwd === 'string' && d.cwd) return d.cwd } catch { /* a line cut at the end of the read */ }
+  }
+  return null
+}
+
 const toolOutput = (content) => typeof content === 'string' ? content
   : Array.isArray(content) ? content.map((b) => (b?.type === 'text' ? b.text : b?.type === 'image' ? '[image]' : '')).join('\n') : ''
 /** User lines that are not something the person wrote: command wrappers, reminders, task and background notices, the
@@ -289,10 +303,10 @@ export class ClaudeSessions {
       .sort((a, b) => b.mtime - a.mtime)
       .map(({ f, mtime }) => {
         const id = f.slice(0, -6)
-        const { title, first, from } = summaryOf(fs.readFileSync(path.join(folder, f), 'utf8').split('\n'))
-        // Only this chat's sessions: not those of the Claude app or of claude in a terminal in the same folder.
-        // Started here: in our list, or (before 0.28.3 kept the list) Claude Code says it ran through the SDK.
-        if (!mine.has(id) && from !== 'sdk-cli') return null
+        const { title, first } = summaryOf(fs.readFileSync(path.join(folder, f), 'utf8').split('\n'))
+        // Every session Claude Code has in this folder on this side (the terminal's, the app's and this chat's), as Claude
+        // Code lists them: one with no message and no title is not a conversation. Ours not yet written are added below.
+        if (!title && !first && !mine.has(id)) return null
         return { id, title: own.titles[id] ?? title ?? first?.slice(0, 80) ?? '', directory: dir, created: mtime, updated: mtime,
           status: this.live.get(id)?.busy ? 'busy' : 'idle', client: 'claude', mode: this.modeOf(id) }
       }).filter(Boolean).slice(0, MAX_SESSIONS)
@@ -300,6 +314,29 @@ export class ClaudeSessions {
       if (d === dir && !list.some((s) => s.id === id)) list.unshift({ id, title: own.titles[id] ?? '', directory: dir, created: Date.now(), updated: Date.now(), status: 'idle', client: 'claude', mode: this.modeOf(id) })
     }
     return list
+  }
+
+  /** The folders Claude Code has sessions in, on this side. They are read from the sessions themselves (`cwd`): the name
+   *  of a project folder cannot be turned back into a path. The caller keeps those inside the allowed folders. */
+  projects() {
+    const root = path.join(this.home, '.claude', 'projects')
+    let names = []
+    try { names = fs.readdirSync(root) } catch { return [] }
+    const out = []
+    for (const name of names) {
+      const folder = path.join(root, name)
+      let newest = null
+      try {
+        for (const f of fs.readdirSync(folder)) {
+          if (!f.endsWith('.jsonl') || !UUID.test(f.slice(0, -6))) continue
+          const m = fs.statSync(path.join(folder, f)).mtimeMs
+          if (!newest || m > newest.m) newest = { f, m }
+        }
+      } catch { continue }
+      const cwd = newest && cwdOf(path.join(folder, newest.f))
+      if (cwd && projectSlug(cwd) === name) out.push({ id: name, worktree: cwd, updated: newest.m })
+    }
+    return out
   }
 
   belongs(dir, id) {

@@ -416,18 +416,24 @@ test('a new effort during a running turn keeps that turn going', async () => {
   assert.equal(stopped, 0)
 })
 
-test('the list has only the sessions of this chat, not those of the Claude app or of claude in a terminal', () => {
+test('the list has every session Claude Code has in the folder on this side, and the folders come from the sessions', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'och-claude-'))
   const claude = new ClaudeSessions({ home, dataDir: path.join(home, 'data'), configDir: path.join(home, 'cfg') })
   const dir = path.join(home, 'code')
   const folder = claude.projectDir(dir)
   fs.mkdirSync(folder, { recursive: true })
-  const write = (id, entrypoint, text) => fs.writeFileSync(path.join(folder, `${id}.jsonl`), `${L({ type: 'user', entrypoint, message: { content: text } })}\n`)
+  const write = (id, entrypoint, text, cwd = dir) => fs.writeFileSync(path.join(folder, `${id}.jsonl`), `${L({ type: 'user', entrypoint, cwd, message: { content: text } })}\n`)
   const { id: mine } = claude.create(dir)
   write(mine, 'sdk-cli', 'from the dashboard')
   write('11111111-1111-4111-8111-111111111111', 'claude-desktop', 'from the Claude app')
   write('22222222-2222-4222-8222-222222222222', 'cli', 'from a terminal')
-  write('33333333-3333-4333-8333-333333333333', 'sdk-cli', 'an older one of this chat')
-  assert.deepEqual(claude.sessions(dir).map((s) => s.title).sort(), ['an older one of this chat', 'from the dashboard'])
+  fs.writeFileSync(path.join(folder, '33333333-3333-4333-8333-333333333333.jsonl'), `${L({ type: 'file-history-snapshot' })}\n`)   // no conversation in it
+  assert.deepEqual(claude.sessions(dir).map((s) => s.title).sort(), ['from a terminal', 'from the Claude app', 'from the dashboard'])
+  // The projects are the folders the sessions say they ran in (a folder name cannot be turned back into a path).
+  const other = path.join(home, 'other.app')
+  fs.mkdirSync(claude.projectDir(other), { recursive: true })
+  fs.writeFileSync(path.join(claude.projectDir(other), '44444444-4444-4444-8444-444444444444.jsonl'), `${L({ type: 'user', cwd: other, message: { content: 'x' } })}\n`)
+  fs.mkdirSync(path.join(home, '.claude', 'projects', 'stray'), { recursive: true })   // not a project of ours: no sessions
+  assert.deepEqual(claude.projects().map((p) => p.worktree).sort(), [dir, other].sort())
   fs.rmSync(home, { recursive: true, force: true })
 })

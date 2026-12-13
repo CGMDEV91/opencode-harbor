@@ -37,6 +37,10 @@ class SettingsUpdate(BaseModel):
         None, description="where the Claude plan's usage shown is read: the freshest, or one side's Claude Code")
     codex_plan_side: Literal["auto", "wsl", "windows", "linux", "mac"] | None = Field(
         None, description="where the ChatGPT plan's usage shown is read: the freshest, or one side's Codex")
+    opencode_session_side: Literal["auto", "wsl", "windows", "linux", "mac"] | None = Field(
+        None, description="whose OpenCode sessions the chat shows: the first computer connected, or the runner of one side")
+    claude_session_side: Literal["auto", "wsl", "windows", "linux", "mac"] | None = Field(
+        None, description="whose Claude Code sessions the chat shows: the first computer connected, or the runner of one side")
 
     @field_validator("opencode_config_filename")
     @classmethod
@@ -69,6 +73,7 @@ def _current(settings: Settings, db: Session) -> dict:
             "autoswitch_note": settings.autoswitch_note, "repair_tool_calls": settings.repair_tool_calls,
             "muted_kinds": stored.get("muted_kinds", []),
             "claude_plan_side": stored.get("claude_plan_side", "auto"), "codex_plan_side": stored.get("codex_plan_side", "auto"),
+            "opencode_session_side": stored.get("opencode_session_side", "auto"), "claude_session_side": stored.get("claude_session_side", "auto"),
             "log_retention": retention.mode_of(db),
             "notification_kinds": [k.value for k in NotificationKind]}
 

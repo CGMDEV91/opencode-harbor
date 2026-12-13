@@ -106,7 +106,9 @@ export function operations(fetchJson, allowedDirs, reload, claude = null, modes 
   }
   const setMode = (session, value) => { if (value === 'ask') modes.delete(session); else modes.set(session, value) }
   return {
-    async projects() {
+    async projects(args = {}) {
+      // Claude Code's projects are the folders it has sessions in on this side, not OpenCode's.
+      if (isClaude(args)) return claude.projects().filter((p) => inside(p.worktree, allowedDirs()))
       const list = await fetchJson('GET', '/project')
       return (list ?? []).filter((p) => inside(p.worktree, allowedDirs()))
         .map((p) => ({ id: p.id, worktree: p.worktree, updated: p.time?.updated ?? p.time?.created ?? 0 }))
