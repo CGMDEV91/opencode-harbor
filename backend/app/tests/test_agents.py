@@ -628,3 +628,18 @@ def test_chat_sessions_come_from_the_side_chosen_in_settings_per_client(client):
     assert client.put("/api/settings", headers=ADMIN, json={"claude_session_side": "the moon"}).status_code == 422
     client.put("/api/settings", headers=ADMIN, json={"claude_session_side": "auto", "opencode_session_side": "auto"})
     assert client.get("/api/agents/settings", headers=ADMIN).json()["sources"] == {"opencode": "auto", "claude": "auto"}
+
+
+def test_the_runner_says_why_its_opencode_does_not_start():
+    hub = rn.RunnerHub(timeout_s=1)
+
+    async def send(text):
+        pass
+    runner = hub.add(rn.hello_info(HELLO), send)
+    hub.receive(runner, json.dumps({"t": "server", "up": False, "error": "Error: Unexpected token in opencode.json"}))
+    assert hub.listing()[0]["server"] is False
+    assert hub.listing()[0]["server_error"] == "Error: Unexpected token in opencode.json"
+    hub.receive(runner, json.dumps({"t": "server", "up": True, "error": "stale"}))   # up: no error is kept
+    assert hub.listing()[0]["server_error"] is None
+    hub.receive(runner, json.dumps({"t": "server", "up": False, "error": "x" * 1000}))
+    assert len(hub.listing()[0]["server_error"]) == 300

@@ -596,7 +596,7 @@ export class OpenCodeServer {
       log(`OpenCode server stopped (${code}); starting again in ${wait / 1000} s${err.trim() ? `\n${err.trim()}` : ''}`)
       setTimeout(() => { if (!this.stopping && !this.child) this.start() }, wait)
     })
-    child.on('error', (e) => { this.failed = `cannot run ${this.bin} (${e.message})`; log(`Cannot start ${this.bin}: ${e.message}`) })
+    child.on('error', (e) => { this.failed = `cannot run ${this.bin} (${e.message})`; log(`Cannot start ${this.bin}: ${e.message}`); this.onState(false) })
   }
 
   async stop() {
@@ -673,7 +673,7 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
   const claudeBin = process.env.OCH_CLAUDE_BIN || 'claude'
   const versions = { opencode: version(bin), claude: version(claudeBin) }
   const server = new OpenCodeServer({ bin, onState: (up) => {
-    send({ t: 'server', up })
+    send({ t: 'server', up, error: up ? null : server.failed })   // why it is down, for the chat
     if (!up) return
     pumpEvents()
     reloads.up()
@@ -761,7 +761,7 @@ export async function run({ env = readEnv(), bin = process.env.OCH_RUNNER_OPENCO
           // Accounts or models changed in the dashboard: the chat's OpenCode picks them up by itself.
           watching ??= reloadOnChange({ file, busy: () => busy.any, restart: reloads.restart, onChange: reloads.onChange,
             onWait: () => log('The OpenCode config changed: restarting OpenCode when its sessions finish.') })
-        } else send({ t: 'server', up: Boolean(server.url) })
+        } else send({ t: 'server', up: Boolean(server.url), error: server.url ? null : server.failed })
       } else if (frame.t === 'config') {
         allowed = withChats(frame.allowed_dirs)
       } else if (frame.t === 'reset_modes') {

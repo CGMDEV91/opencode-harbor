@@ -37,3 +37,19 @@ describe('model groups', () => {
     expect(screen.getByRole('group', { name: 'Your Claude account' }).querySelector('.pick-tag')).toBeNull()
   })
 })
+
+describe('empty list and actions', () => {
+  afterEach(cleanup)
+  it('says why the list is empty, and every action is under the list, the last one last', () => {
+    cleanup()   // the test above leaves its picker
+    const done: string[] = []
+    render(<Picker label="Model" icon="models" value="" onChange={() => {}} groups={[]} empty="OpenCode does not start: bad config"
+      footer={[false, { label: 'Choose providers…', onClick: () => done.push('providers') }, { label: 'Sync models', onClick: () => done.push('sync') }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Model' }))
+    expect(screen.getByRole('status').textContent).toBe('OpenCode does not start: bad config')
+    const actions = [...document.querySelectorAll('.pick-footer')].map((b) => b.textContent)
+    expect(actions).toEqual(['Choose providers…', 'Sync models'])
+    fireEvent.click(screen.getByText('Sync models'))
+    expect(done).toEqual(['sync'])
+  })
+})

@@ -111,6 +111,7 @@ class Runner:
     pending: dict[int, asyncio.Future] = field(default_factory=dict)
     counter: int = 0
     server: bool = False             # its OpenCode server is up
+    server_error: str | None = None  # why its OpenCode server is down, as the runner says it
     chats: str | None = None         # its folder for general conversations (not about a project), always allowed
     # The person's own OpenCode providers, for the chat's Claude Code: address, models and key. In memory only: never
     # stored, logged or listed (public() leaves it out).
@@ -118,7 +119,7 @@ class Runner:
 
     def public(self) -> dict:
         return {"id": self.id, "machine": self.machine, "client": self.client, "versions": self.versions,
-                "since": self.since, "server": self.server, "chats": self.chats}
+                "since": self.since, "server": self.server, "server_error": self.server_error, "chats": self.chats}
 
 
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
@@ -249,6 +250,8 @@ class RunnerHub:
             runner.own = own_providers(frame["providers"])
         elif kind == "server":
             runner.server = bool(frame.get("up"))
+            error = frame.get("error")
+            runner.server_error = None if runner.server or not isinstance(error, str) or not error else error[:300]
             if isinstance(frame.get("versions"), dict):
                 runner.versions.update({k: str(v)[:40] for k, v in list(frame["versions"].items())[:4] if isinstance(k, str)})
             self._publish("runners", {"runners": self.listing()})

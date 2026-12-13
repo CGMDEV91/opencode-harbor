@@ -2,6 +2,12 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.33.0 - Sync models from the chat, and the chat says why there are none
+
+- **Sync models**, the last line of the chat's model list: writes the models of your accounts again and restarts the chat's OpenCode so it reads them; for Claude Code it reads the list again. It says what came of it.
+- **The model list says why it is empty** instead of being blank: the error of reading it (for example OpenCode taking too long, or not reachable), or that OpenCode does not start and the reason OpenCode gives. Under the session list too: "OpenCode does not start on …: …" instead of "starting…" forever.
+- **Claude Code**: the models of your accounts (OpenRouter and the rest) are listed only once chosen for Claude Code in the **Claude Code** page. When none is, the model list now has a line that takes you there.
+
 ## 0.32.0 - The installer installs what is missing
 
 - **The installer offers to install everything OpenCode Harbor needs**, one by one and only after you say yes: Node.js 22+ (nvm on Linux/WSL/macOS, winget on Windows), Docker and Docker Compose, the Docker engine, OpenCode and Git. It says why each one is needed and the command it would run.

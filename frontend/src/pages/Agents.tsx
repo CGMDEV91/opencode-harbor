@@ -17,7 +17,7 @@ import {
 import { api, apiUrl, request, saveBlob, saveFile } from '../services/api'
 import { ask } from '../components/confirm'
 
-export type Runner = { id: string; machine: string; client: string; versions: Record<string, string | null>; since: number; server: boolean; chats?: string | null }
+export type Runner = { id: string; machine: string; client: string; versions: Record<string, string | null>; since: number; server: boolean; server_error?: string | null; chats?: string | null }
 export type AgentSettings = { remote: boolean; remote_bypass: boolean; allowed_dirs: string[]; from_remote: boolean; runners: Runner[]; hidden_providers?: string[]
   /** Settings > Chat sessions: per client, `auto` or the side (wsl, windows, linux, mac) whose runner serves its sessions. */
   sources?: Partial<Record<Client, string>> }
@@ -465,6 +465,7 @@ export default function Agents() {
   const [open, setOpen] = useState(false)          // a chat is shown (phones: on the whole screen)
   const [agents, setAgents] = useState<Agent[]>([])
   const [models, setModels] = useState<Models | null>(null)
+  const [modelsError, setModelsError] = useState<string | null>(null)   // why the model list could not be read
   const [agent, setAgent] = useState('')
   const [model, setModel] = useState('')
   const [mode, setMode] = useState<Mode>('ask')
@@ -613,6 +614,7 @@ export default function Agents() {
     setAgent('')
     setModel('')
     setModels(null)
+    setModelsError(null)
     const saved = recall()
     api<Agent[]>(`${base}/agents${where()}`).then((a) => {
       setAgents(a)
@@ -621,8 +623,9 @@ export default function Agents() {
     }, () => setAgents([]))
     api<Models>(`${base}/models${where()}`).then((m) => {
       setModels(m)
+      setModelsError(null)
       setModel(fresh.current ? firstModel(modelGroups(m, client, hiddenRef.current)) : keepModel(m, client, saved.model?.[client], hiddenRef.current))
-    }, () => setModels(null))
+    }, (e) => { setModels(null); setModelsError((e as Error).message) })
     api<Command[]>(`${base}/commands${where()}`).then((c) => setCommands(Array.isArray(c) ? c : []), () => setCommands([]))
   }, [runner, dir, base, ready, client, where])
 
@@ -630,7 +633,7 @@ export default function Agents() {
   useEffect(() => {
     const again = () => {
       if (document.visibilityState !== 'visible' || !runner || !dir || !ready) return
-      api<Models>(`${base}/models${where()}`).then(setModels, () => {})
+      api<Models>(`${base}/models${where()}`).then((m) => { setModels(m); setModelsError(null) }, () => {})
     }
     document.addEventListener('visibilitychange', again)
     window.addEventListener('focus', again)
@@ -731,8 +734,8 @@ export default function Agents() {
   /** The models again once the runner has them: the choice kept while it is still listed. */
   const refetchModels = () => {
     if (!runner || !dir || !ready) { stopLoading(); return }
-    api<Models>(`${base}/models${where()}`).then((m) => { setModels(m); setModel((cur) => keepModel(m, client, cur, hiddenRef.current)) }, () => {})
-      .finally(stopLoading)
+    return api<Models>(`${base}/models${where()}`).then((m) => { setModels(m); setModelsError(null); setModel((cur) => keepModel(m, client, cur, hiddenRef.current)); return m },
+      (e) => { setModelsError((e as Error).message); return null }).finally(stopLoading)
   }
   // OpenCode restarting (after having been up): the chat waits for it the same way.
   const serverSeen = useRef<Record<string, boolean>>({})
@@ -958,11 +961,35 @@ export default function Agents() {
       void loadSessions()
     }, fail)
   }
+  /** Sync models (last line of the model list): this app's OpenCode config is written again from the accounts, and the
+   *  chat's OpenCode restarts to read it; then the list is asked again and what came of it is said. */
+  const syncModels = async () => {
+    const name = CLIENT_LABEL[client]
+    if (chat.busy && !(await ask({ title: 'Sync models?', message: `${name} restarts to read the models of your accounts. The turn running in this chat stops.`, confirm: 'Sync' }))) return
+    setMessage('Syncing models…')
+    try {
+      const r = await api<{ ok: boolean; error?: string | null }>('/opencode/sync', 'POST')
+      if (!r.ok) throw new Error(`Could not write the models: ${r.error ?? 'unknown error'}`)
+      if (client === 'opencode' && runner) {
+        startLoading()   // ends when OpenCode is up again and the list is read
+        await api(`${base}/reload`, 'POST', { client })
+        setChat((c) => ({ ...c, busy: false }))
+        setMessage('Models synced. OpenCode is restarting to read them…')
+        return
+      }
+      const m = await refetchModels()
+      const count = m ? modelGroups(m, client, hiddenRef.current).reduce((n, g) => n + g.items.length, 0) : 0
+      setMessage(m ? `Models synced: ${count} model${count === 1 ? '' : 's'} listed.` : '✕ Models synced, but the list could not be read.')
+    } catch (e) { stopLoading(); setMessage(`✕ ${(e as Error).message}`) }
+  }
   const stop = () => chat.session && api(`${base}/sessions/${chat.session}/abort`, 'POST', { directory: dir, client }).catch(fail)
   const reply = (p: Permission, r: 'once' | 'always' | 'reject') => api(`${base}/permissions/${p.id}`, 'POST', { directory: dir, client, reply: r })
     .then(() => setChat((c) => ({ ...c, permissions: c.permissions.filter((x) => x.id !== p.id) })), fail)
 
   const modelOptions = modelGroups(models, client, hiddenRef.current)
+  const modelsEmpty = modelsError ? `The models could not be read: ${modelsError}`
+    : client === 'opencode' && current && !current.server ? (current.server_error ? `OpenCode does not start: ${current.server_error}` : 'OpenCode is starting…')
+    : models ? 'No models yet. Sync models below reads your accounts again.' : 'Loading models…'
   const effortOptions: PickGroup[] = [{ label: '', items: effortChoices(efforts).map((e) => ({ value: e, label: effortLabel(e), hint: EFFORT_HINT[e] })) }]
   const changeEffort = (next: string) => { setEffort(next); rememberEffort(client, model, next, chat.session) }
   const agentOptions: PickGroup[] = [{ label: '', items: [...(client === 'claude' ? [{ value: '', label: 'Default agent' }] : []),
@@ -1015,7 +1042,9 @@ export default function Agents() {
           aria-label={view === 'chats' ? 'New chat' : 'New session'} title={view === 'chats' ? 'New chat' : 'New session'}>
           <Icon name="plus" size={13} />New</button>
       </div>
-      {current && client === 'opencode' && !current.server && <p className="muted text-xs">OpenCode is starting on {MACHINE[current.machine] ?? current.machine}…</p>}
+      {current && client === 'opencode' && !current.server && (current.server_error
+        ? <p className="text-xs" role="alert" style={{ color: 'var(--bad)' }}>OpenCode does not start on {MACHINE[current.machine] ?? current.machine}: {current.server_error}</p>
+        : <p className="muted text-xs">OpenCode is starting on {MACHINE[current.machine] ?? current.machine}…</p>)}
       {view === 'chats' ? (
         <>
           {current && !chatsDir && <p className="muted text-xs">Update the runner for general chats: <code>och runner stop</code>, then <code>och runner start</code>.</p>}
@@ -1096,7 +1125,11 @@ export default function Agents() {
           note={autoswitch && via ? <span title="The account and model Autoswitch used for the last answer">Answered via {via}</span> : undefined}>
           {view === 'projects' && <Picker label="Agent" icon="agent" value={agent} onChange={setAgent} groups={agentOptions} />}
           <Picker label="Model" icon="models" value={model} onChange={setModel} groups={modelOptions} search
-            footer={models?.providers.some((p) => !isOurs(p)) ? { label: 'Choose providers…', onClick: () => setDialog('providers') } : undefined}
+            empty={modelsEmpty}
+            footer={[models?.providers.some((p) => !isOurs(p)) && { label: 'Choose providers…', onClick: () => setDialog('providers') },
+              // Claude Code gets this app's models only once they are chosen for it (Claude Code page): said where they are missed.
+              client === 'claude' && !!models && !models.providers.some((p) => p.name.startsWith('OCH - ')) && { label: 'Add your accounts’ models to Claude Code…', onClick: () => { location.hash = 'claude' } },
+              { label: 'Sync models', onClick: () => void syncModels() }]}
             display={modelShown?.label ?? 'Model'} />
           {efforts.length > 0 && <Picker label="Effort" icon="gauge" value={effort} onChange={changeEffort} groups={effortOptions} display={effortLabel(effort, true)} />}
           {/* A general chat only talks and looks things up on the web: the runner gives it nothing to ask about. */}

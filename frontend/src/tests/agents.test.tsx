@@ -184,6 +184,23 @@ describe('Chat page', () => {
     expect(screen.queryByText(/OpenCode answered 400/)).toBeNull()
   })
 
+  it('says why the models could not be read, and Sync models writes them again and restarts OpenCode', async () => {
+    const real = globalThis.fetch as unknown as (url: string, init: RequestInit) => Promise<Response>
+    let broken = true
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => (broken && url.includes('/models?')
+      ? new Response(JSON.stringify({ detail: 'OpenCode took too long to answer' }), { status: 504, headers: { 'content-type': 'application/json' } })
+      : real(url, init))))
+    render(<Agents />)
+    fireEvent.click(await screen.findByText('Fix the build'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Model' }))
+    expect(await screen.findByText(/The models could not be read: OpenCode took too long to answer/)).toBeTruthy()
+    broken = false
+    fireEvent.click(screen.getByText('Sync models'))   // the last line of the list
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/opencode/sync')).toBe(true))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/agents/0123abcd/reload' && c.body.client === 'opencode')).toBe(true))
+    expect(await screen.findByText(/Models synced/)).toBeTruthy()
+  })
+
   it('lists sessions without times, opens one with its permission and sends with Enter', async () => {
     render(<Agents />)
     const item = await screen.findByText('Fix the build')

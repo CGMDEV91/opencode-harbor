@@ -177,6 +177,7 @@ export const HELP = {
         <li><b>Delete</b> (bin next to a session): OpenCode sessions are deleted; Claude Code sessions only leave this list, Claude Code keeps its own file.</li>
         <li><b>Also through Remote</b>: off by default. Then <b>Always allow</b> is not offered, and <b>Bypass permissions</b> only if you allowed it too, on the computer (until then it is listed greyed out).</li>
         <li>After changing accounts, models or the Store, the chat's OpenCode restarts by itself to read them, as soon as none of its sessions is working. <b>Restart OpenCode</b> at the bottom of the session list does it at once.</li>
+        <li><b>Sync models</b>, the last line of the model list: writes your accounts' models again and restarts the chat's OpenCode to read them. If the list cannot be read, it says why there. Claude Code only lists the models of your accounts chosen for it in the <a className="link" href="#claude">Claude Code</a> page.</li>
       </ul>
     </>
   ),
