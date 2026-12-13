@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { HELP } from '../components/help'
 import { Icon, type IconName } from '../components/icons'
 import { Banner, Card, ErrorBox, Field, Page, fmtAgo } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import { api } from '../services/api'
 import { ask } from '../components/confirm'
+import { qrMatrix, qrPath } from '../services/qr'
 
 export type RemoteView = {
   enabled: boolean; relay_url: string; default_relay_url: string; has_access_key: boolean; has_token: boolean
@@ -32,11 +33,30 @@ export function RemoteState({ view }: { view: RemoteView }) {
 /** The website as your browser reaches it: the dashboard's container calls this computer host.docker.internal. */
 export const browserUrl = (site: string) => site.replace('://host.docker.internal', '://localhost')
 
+/** What the phone opens: the website with the token in the part after #, which the browser never sends anywhere.
+ *  The website uses it to sign in and then shows this dashboard's sign-in page (or its panel, if already signed in). */
+export const connectUrl = (site: string, token: string) => `${browserUrl(site).replace(/\/+$/, '')}/#connect=${token}`
+
+export function ConnectQr({ url }: { url: string }) {
+  const code = useMemo(() => { try { return qrPath(qrMatrix(url)) } catch { return null } }, [url])
+  if (!code) return null
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-4">
+      <svg role="img" aria-label="QR code to connect from your phone" viewBox={`0 0 ${code.size} ${code.size}`} width={184} height={184}
+        style={{ background: '#fff', borderRadius: 8, flex: '0 0 auto' }} shapeRendering="crispEdges">
+        <path d={code.d} fill="#000" />
+      </svg>
+      <p className="muted text-xs" style={{ maxWidth: 360 }}>Scan it with your phone's camera. It opens the website, connects with your token and takes you to this dashboard's sign-in page, or straight to the panel if that phone is already signed in. Anyone who scans it can reach the sign-in page: keep it private, as the token.</p>
+    </div>
+  )
+}
+
 export default function Remote() {
   const [fast, setFast] = useState(false)
   const { data, error, reload } = useLoad<RemoteView>('/remote', fast ? 2000 : 10000)
   const [token, setToken] = useState<string | null>(null)
   const [shown, setShown] = useState(false)
+  const [qr, setQr] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -103,8 +123,10 @@ export default function Remote() {
                   onFocus={(e) => e.currentTarget.select()} />
                 <button className="btn" onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>
                 <button className="btn btn-primary" disabled={!token} onClick={() => void copy()}><Icon name="copy" size={14} />Copy</button>
+                <button className="btn" aria-expanded={qr} disabled={!token} onClick={() => setQr(!qr)}><Icon name="phone" size={14} />{qr ? 'Hide QR' : 'QR for your phone'}</button>
                 <a className="btn" href={browserUrl(site)} target="_blank" rel="noreferrer"><Icon name="forward" size={14} />Open the website</a>
               </div>
+              {qr && token && <ConnectQr url={connectUrl(site, token)} />}
               <button className="btn mt-3" disabled={busy} onClick={() => void renew()}><Icon name="refresh" size={14} />New token</button>
             </Card>
           )}

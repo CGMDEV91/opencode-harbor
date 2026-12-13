@@ -2,6 +2,11 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.31.0 - A QR to connect your phone
+
+- **Settings → Remote: QR for your phone.** Next to the token, a QR (drawn by the dashboard itself, nothing is sent anywhere) that the phone's camera opens: the website signs in with your token and takes you to this dashboard's sign-in page, or straight to the panel when that phone is already signed in. The token goes after a `#` in the address, so it never reaches a server or a log, and the website removes it from the address at once.
+- Treat the QR as private as the token: anyone who scans it reaches the sign-in page.
+
 ## 0.30.0 - The chat's sessions match OpenCode and Claude Code
 
 - **New in Settings, Chat sessions**: choose, for OpenCode and for Claude Code apart, whose sessions the chat shows: **WSL**, **Windows** or Automatic (the first computer connected). The chat reads the runner of that side, so the sessions, the projects and the models are those OpenCode and Claude Code have there. A side with no runner says so (start OpenCode Harbor there with `och start`) instead of showing another side's sessions.

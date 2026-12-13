@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Remote, { RemoteState, browserUrl, type RemoteView } from '../pages/Remote'
+import Remote, { RemoteState, browserUrl, connectUrl, type RemoteView } from '../pages/Remote'
 import { answer } from './answer'
 
 const TOKEN = 'a'.repeat(43)
@@ -58,6 +58,24 @@ describe('the Remote page', () => {
     expect(screen.getByRole('link', { name: /Open the website/ }).getAttribute('href')).toBe('https://och.me.workers.dev')
     fireEvent.click(screen.getByRole('button', { name: /Turn off/ }))
     expect(await screen.findByText(/can no longer reach this dashboard/)).toBeTruthy()
+  })
+
+  it('draws a QR with the website and the token after #, only when asked for', async () => {
+    view = { ...OFF, enabled: true, has_token: true, tunnel: 'ba7816bf8f01', state: 'online', since: new Date().toISOString() }
+    render(<Remote />)
+    await waitFor(() => expect((screen.getByLabelText('Remote token') as HTMLInputElement).value).toBe(TOKEN))
+    expect(screen.queryByRole('img', { name: /QR code/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'QR for your phone' }))
+    const svg = screen.getByRole('img', { name: /QR code/ })
+    expect(svg.querySelector('path')?.getAttribute('d')).toMatch(/^M\d+ \d+h1v1h-1z/)
+    expect(screen.getByText(/Scan it with your phone/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide QR' }))
+    expect(screen.queryByRole('img', { name: /QR code/ })).toBeNull()
+  })
+
+  it('the QR address keeps the token after #, so it never travels to a server, and uses localhost for a local website', () => {
+    expect(connectUrl('https://opencodeharbor.dev/', TOKEN)).toBe(`https://opencodeharbor.dev/#connect=${TOKEN}`)
+    expect(connectUrl('http://host.docker.internal:8788', TOKEN)).toBe(`http://localhost:8788/#connect=${TOKEN}`)
   })
 
   it('asks before making a new token', async () => {

@@ -353,7 +353,7 @@ Gemini limits are **per project and per model**, in requests and tokens **per mi
 Open your dashboard from another computer or your phone, without commands and without opening ports.
 
 1. In the dashboard, go to **Settings → Remote** and click **Turn on**. The website is always `opencodeharbor.dev`: there is no address to type.
-2. Copy the **token**.
+2. Copy the **token**, or click **QR for your phone** and scan it: the website connects with your token (it travels after a `#`, which the browser never sends anywhere) and opens your dashboard's sign-in page, or the panel if that phone is already signed in. Treat the QR as private as the token.
 3. On the OpenCode Harbor website, paste the token and click **Connect**. You see your dashboard's sign-in page at `/dashboard/`; sign in as usual. The website's home page stays where it was, with **Open my dashboard** and **Disconnect** while you are connected.
 
 How it works: your computer connects out to the website (a Cloudflare Worker) and keeps that connection open. The website passes your browser's requests along it. Only the dashboard goes through; the model proxy that OpenCode and Claude Code use stays on your computer.

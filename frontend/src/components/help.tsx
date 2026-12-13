@@ -186,6 +186,7 @@ export const HELP = {
       <ul>
         <li><b>Turn on remote access</b>: this dashboard connects out to the OpenCode Harbor website and makes a <b>token</b>.</li>
         <li>On the website, paste the token and click <b>Connect</b>. You then see this dashboard's sign-in page, and your password is still needed.</li>
+        <li><b>QR for your phone</b> (next to the token): scan it with the camera and the website connects with your token and takes you to this dashboard's sign-in page, or straight to the panel if that phone is already signed in. The token travels after a <code>#</code> in the address, which the browser never sends to any server. The QR is as private as the token: anyone who scans it reaches the sign-in page.</li>
         <li><b>New token</b>, <b>Turn off</b> or changing the website address signs out everyone connected from outside, and their browser goes back to the website. Your session here stays.</li>
         <li>Opened from outside, the dashboard has no Remote tab in Settings: it is managed only on this computer. Signing out there also leaves the website's connection.</li>
         <li>The connection is encrypted between your browser and the website, and between the website and this computer. The website (Cloudflare) passes your pages along without keeping them.</li>
