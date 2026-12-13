@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.31.2 - Node.js 22 or newer
+
+- **The installer and `och start` now ask for Node.js 22 or newer** (it was 18). The Agents chat's runner needs it to connect to the dashboard; with an older Node the chat could not work. If yours is older, the check says so and how to update it (`nvm install --lts` or https://nodejs.org).
+
 ## 0.31.1 - The chat works on a new computer without typing commands
 
 - **The installer now starts the Agents chat's runner** at the end, so the chat works without `och runner start`. If OpenCode is not installed yet it says so and what to do: install it, open a new terminal and run `och runner start`.

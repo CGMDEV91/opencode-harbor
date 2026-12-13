@@ -55,7 +55,8 @@ export async function checks({ ports = [], running = false } = {}) {
   const list = []
   const add = (name, status, detail, fix) => list.push({ name, status, detail, fix })
   const major = Number(process.versions.node.split('.')[0])
-  add('Node.js 18+', major >= 18 ? 'ok' : 'missing', process.versions.node, how('node'))
+  // 22: the Agents chat's runner needs the WebSocket built into Node (och-runner.mjs).
+  add('Node.js 22+', major >= 22 ? 'ok' : 'missing', major >= 22 ? process.versions.node : `${process.versions.node} is too old`, how('node'))
   const docker = run('docker', ['--version'])
   add('Docker', docker.ok ? 'ok' : 'missing', docker.ok ? version(docker.out) : 'not found', how('docker'))
   const compose = run('docker', ['compose', 'version'])
