@@ -6,8 +6,8 @@
   "display": "standalone",
   "theme_color": "#060912",
   "background_color": "#060912",
-  "id": "./?app=chat",
-  "start_url": "./?app=chat#agents",
+  "id": "./chat.html",
+  "start_url": "./chat.html#agents",
   "scope": "./",
   "icons": [
     { "src": "./pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

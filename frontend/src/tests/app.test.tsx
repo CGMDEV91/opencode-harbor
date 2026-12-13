@@ -97,6 +97,15 @@ describe('dashboard', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('chat.html is the chat-only app, with no flag kept from before', async () => {
+    history.replaceState(null, '', '/chat.html#agents')
+    try {
+      render(<App />)
+      await screen.findByText('Harbor Chat')
+      expect(sessionStorage.getItem('och-app')).toBe('chat')
+    } finally { sessionStorage.clear(); history.replaceState(null, '', '/') }
+  })
+
   it('the chat-only app shows the chat and nothing else of the dashboard, whatever the address says', async () => {
     sessionStorage.setItem('och-app', 'chat')
     try {

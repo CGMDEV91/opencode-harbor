@@ -2,6 +2,10 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.29.1 - The chat app really installs the chat
+
+- **Fixed**: choosing **Only the chat** could still install the whole dashboard. The page told the browser which app to install with a small script that a phone could keep in its cache as an older copy. The chat app now installs from a page of its own (`chat.html`) that names it directly, and the pages and that script are never kept stale. If you installed the whole dashboard by mistake, remove that icon and install **Only the chat** again.
+
 ## 0.29.0 - Install only the chat as an app
 
 - **Install app** in the header now asks what to install: **the whole dashboard**, or **only the chat**. The chat is a separate app (Harbor Chat, with the same icon) that opens straight on the chat of OpenCode and Claude Code, with general chats and projects, and nothing else of the dashboard: no menu, accounts, usage or Office. It can sit beside the whole dashboard, locally or through Remote.

@@ -58,10 +58,18 @@ server {
         proxy_hide_header Content-Security-Policy;
     }
 
-    # The default mime.types has no .webmanifest.
+    # The default mime.types has no .webmanifest. Never cached: an installed app must read the current one.
     location ~ ^/manifest(-chat)?\.webmanifest$ {
         types { }
         default_type application/manifest+json;
+        expires -1;
+    }
+
+    # The pages and the boot script are always asked again (cheap: 304 when unchanged), so a phone never keeps an old
+    # one that points at another manifest or bundle. The bundles have hashed names and stay cached. `expires`, not
+    # add_header, so the security headers above still apply.
+    location ~ ^/(index\.html|chat\.html|boot\.js)$ {
+        expires -1;
     }
 
     location / {

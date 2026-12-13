@@ -72,7 +72,7 @@ describe('Install app button', () => {
     const ask = screen.getByRole('dialog', { name: 'Install app' })
     expect(ask.textContent).toContain('What do you want on your device?')
     fireEvent.click(screen.getByText('Only the chat'))
-    expect(assign).toHaveBeenCalledWith('https://h.example/dashboard/?app=chat&install=1#agents')
+    expect(assign).toHaveBeenCalledWith('https://h.example/dashboard/chat.html?install=1#agents')
     vi.unstubAllGlobals()
   })
 
