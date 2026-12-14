@@ -9,11 +9,13 @@ conversation does not change model at every turn; when that account is limited, 
 to the next one, across providers, until one answers or none is left. A reply already streaming is never moved.
 """
 import logging
+import time
 
 from app.config import Settings
 from app.database import session_scope
 from app.models.provider import AccountStatus, Tier
-from app.services import autoswitch_score, live_quota, model_registry, quota_manager
+from app.models.notification import NotificationKind, Severity
+from app.services import autoswitch_score, live_quota, model_registry, notification_service, quota_manager
 from app.services.errors import openai_error
 from app.services.passthrough import PassThrough, anthropic_error
 from app.services.anthropic_bridge import Bridge
@@ -109,11 +111,23 @@ class AutoSwitch:
                                lambda provider, b: self.bridge.handle(provider, b, app),
                                lambda: anthropic_error(503, NONE_MESSAGE, "api_error"), app, True)
 
+    @staticmethod
+    def _tell_switch(was: str, now: str, account_id: int) -> None:
+        """A notice that the request moved to another account (once per account every 15 minutes, so a busy chat is not a flood)."""
+        try:
+            with session_scope() as s:
+                notification_service.emit(s, NotificationKind.autoswitch_switched, Severity.info, "Autoswitch changed account",
+                                          f"{was} could not answer, so Autoswitch used {now}.", account_id=account_id,
+                                          dedup_key=f"autoswitch:{account_id}:{int(time.time() // 900)}")
+        except Exception as exc:   # a notice must never fail the request
+            log(logger, logging.WARNING, "autoswitch_notice_failed", error=type(exc).__name__)
+
     async def _run(self, body: dict, needs_tools: bool, has_images: bool, run, nothing, client: str | None = None,
                    anthropic: bool = False):
         tried_accounts: set[int] = set()
         tried_scopes: set[str] = set()
         resp = None
+        failed_label = None   # the account that could not answer, when a request moves on
         key = autoswitch_score.conversation_key(body, client) if self.settings.autoswitch_smart else None
         before = autoswitch_score.stuck_to(key)
         for attempt in range(MAX_TRIES):
@@ -134,11 +148,14 @@ class AutoSwitch:
                 sent = with_note(sent, anthropic, label)
             resp = await run(provider, sent)
             if resp.status_code == 200:
+                if attempt > 0 and failed_label:
+                    self._tell_switch(failed_label, label, acc_id)
                 resp.headers["x-och-routed-via"] = _header_text(label)
                 autoswitch_score.stick(key, alias_id)
                 autoswitch_score.routed(label, alias_id, client)
                 return resp
             log(logger, logging.INFO, "autoswitch_next", account_id=acc_id, status=resp.status_code)
+            failed_label = label
             if not getattr(resp, "ocm_retry", False):
                 return resp
         return resp if resp is not None else nothing()

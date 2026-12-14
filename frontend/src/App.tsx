@@ -22,8 +22,6 @@ import Usage from './pages/Usage'
 import { RemoteConnection } from './components/RemoteConnection'
 import { Breadcrumb, CrumbProvider, GROUPS, groupOf, PageTabs, visiblePages, type PageKey } from './components/nav'
 import { api, ApiError, setUnauthorizedHandler } from './services/api'
-import { isChatApp, leaveChatApp } from './services/app'
-import { isStandalone } from './services/install'
 
 const PAGES = {
   summary: { label: 'Overview', icon: 'overview', component: Summary },
@@ -145,7 +143,6 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(() => pref.get('och-sidebar') === 'collapsed')
   const [drawer, setDrawer] = useState(false)
   const [remote, setRemote] = useState(false)   // opened through the website, from outside the computer
-  const [chatOnly] = useState(isChatApp)   // the chat-only app (installed apart): nothing but the chat
 
   const check = useCallback(async () => {
     try {
@@ -179,7 +176,6 @@ export default function App() {
     await api('/auth/logout', 'POST').catch(() => undefined)
     location.assign('/__ocm/logout')
   }
-  if (chatOnly) return <>{remote && <RemoteConnection />}<ChatShell {...{ theme, toggleTheme, logout, user }} /></>
   return (
     <>
       {remote && <RemoteConnection />}
@@ -233,31 +229,6 @@ function Shell({ page, user, theme, toggleTheme, collapsed, setCollapsed, drawer
         </main>
       </div>
       </CrumbProvider>
-    </>
-  )
-}
-
-/** The chat-only app: the chat (general chats and projects) and nothing else of the dashboard. */
-function ChatShell({ theme, toggleTheme, logout, user }: { theme: Theme; toggleTheme: () => void; logout: () => void; user: string }) {
-  return (
-    <>
-      <Backdrop />
-      <div className="chat-only relative z-[1] p-3 lg:p-4">
-        <header className="mb-2 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2"><Logo size={26} /><span className="font-semibold">Harbor Chat</span></div>
-          <div className="flex items-center gap-2">
-            <InstallAppButton />
-            {!isStandalone() && (
-              <a className="muted text-xs underline" href="./" onClick={leaveChatApp}>Whole dashboard</a>
-            )}
-            <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
-            </button>
-            <button className="icon-btn" onClick={logout} title="Log out" aria-label={`Log out (${user})`}><Icon name="logout" size={16} /></button>
-          </div>
-        </header>
-        <PageGuard><Agents /></PageGuard>
-      </div>
     </>
   )
 }

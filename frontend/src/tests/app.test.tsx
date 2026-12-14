@@ -90,32 +90,11 @@ describe('dashboard', () => {
 
   it.each([
     ['summary', 'Personal'], ['accounts', '…0001'], ['models', 'free-accounts/flash'],
-    ['usage', 'By account'], ['notifications', 'Daily limit reached'], ['settings', 'Export encrypted backup'], ['guides', 'Google Gemini'],
+    ['usage', 'By account'], ['notifications', 'Daily limit reached'], ['settings', 'Listen host'], ['guides', 'Google Gemini'],
   ])('renders the %s page', async (page, text) => {
     go(page)
     await waitFor(() => expect(screen.getAllByText(text, { exact: false }).length).toBeGreaterThan(0))
     expect(screen.queryByRole('alert')).toBeNull()
-  })
-
-  it('chat.html is the chat-only app, with no flag kept from before', async () => {
-    history.replaceState(null, '', '/chat.html#agents')
-    try {
-      render(<App />)
-      await screen.findByText('Harbor Chat')
-      expect(sessionStorage.getItem('och-app')).toBe('chat')
-    } finally { sessionStorage.clear(); history.replaceState(null, '', '/') }
-  })
-
-  it('the chat-only app shows the chat and nothing else of the dashboard, whatever the address says', async () => {
-    sessionStorage.setItem('och-app', 'chat')
-    try {
-      go('accounts')
-      await screen.findByText('Harbor Chat')
-      await waitFor(() => expect(calls.some((c) => c.url.startsWith('/api/agents'))).toBe(true))   // the chat page, not Accounts
-      expect(screen.queryByRole('link', { name: /Accounts/ })).toBeNull()
-      expect(screen.queryByText('…0001')).toBeNull()
-      expect(screen.getByRole('link', { name: 'Whole dashboard' })).toBeTruthy()
-    } finally { sessionStorage.clear() }
   })
 
   it('requires the legal confirmation for free accounts and validates project_id', async () => {
@@ -164,6 +143,21 @@ describe('dashboard', () => {
     expect((await screen.findByRole('link', { name: 'Guides' })).getAttribute('href')).toBe('#guides')   // in the menu
   })
 
+  it('splits Settings into tabs, one at a time, and the address keeps the tab', async () => {
+    cleanup()
+    go('settings')
+    expect((await screen.findAllByText('Listen host / port')).length).toBeGreaterThan(0)
+    expect(screen.queryAllByText('Export encrypted backup')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('tab', { name: 'Backup' }))
+    expect(screen.getAllByText('Export encrypted backup').length).toBeGreaterThan(0)
+    expect(screen.queryAllByText('Listen host / port')).toHaveLength(0)
+    expect(location.hash).toBe('#settings/backup')
+    cleanup()
+    go('settings/chat')   // arriving by a link
+    expect((await screen.findAllByText('Chat sessions')).length).toBeGreaterThan(0)
+    expect(screen.getByRole('tab', { name: 'Chat and plans' }).getAttribute('aria-selected')).toBe('true')
+  })
+
   it('lists one row per account and a summary per model on the usage page', async () => {
     go('usage')
     expect(await screen.findByRole('link', { name: 'View usage of Personal' })).toBeTruthy()
@@ -180,7 +174,7 @@ describe('dashboard', () => {
     // The general page has one section per app, and the filter keeps only the one it names.
     go('usage')
     expect(await screen.findByRole('region', { name: 'OpenCode' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Claude Code' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Claude Code' }))
     expect(screen.queryByRole('region', { name: 'OpenCode' })).toBeNull()
     expect(screen.getByRole('region', { name: 'Claude' })).toBeTruthy()
     cleanup()

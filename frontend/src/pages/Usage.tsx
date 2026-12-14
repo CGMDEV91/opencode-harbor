@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SubTabs } from '../components/subTabs'
 import { APP_FILTERS, AppBar, AppDot, APPS, AppTable, modelsUsed, pick, SourceChip, sumTokens as tokens, type AppFilter, type Source } from '../components/apps'
 import { Sparkline, StackedBars, seriesColor } from '../components/charts'
 import { useCrumb } from '../components/nav'
@@ -408,7 +409,8 @@ export default function Usage() {
   const account = id ? live.data?.accounts.find((a) => a.id === id) : undefined
   useCrumb(account?.display_name)
   const resets = live.data ? <>Quota day resets at {fmtClock(live.data.quota_day.resets_at)} (midnight Pacific)</> : null
-  const toggle = <><Segmented label="App" value={app} options={APP_FILTERS} onChange={setApp} /><Segmented label="Period" value={period} options={PERIODS} onChange={setPeriod} /></>
+  const period_ = <Segmented label="Period" value={period} options={PERIODS} onChange={setPeriod} />
+  const toggle = <><Segmented label="App" value={app} options={APP_FILTERS} onChange={setApp} />{period_}</>
 
   if (id) {
     return (
@@ -421,7 +423,8 @@ export default function Usage() {
     )
   }
   return (
-    <Page title="Usage" help={HELP.usage} subtitle={live.data ? <>Your Claude app and what goes through OpenCode Harbor, apart. Local estimates. {resets}</> : 'Loading...'} actions={toggle}>
+    <Page title="Usage" help={HELP.usage} subtitle={live.data ? <>Your Claude app and what goes through OpenCode Harbor, apart. Local estimates. {resets}</> : 'Loading...'} actions={period_}>
+      <SubTabs label="App" value={app} tabs={APP_FILTERS} onChange={setApp} />
       <ErrorBox error={live.error ?? stats.error} />
       {live.data && <Overview live={live.data} stats={stats.data} period={period} app={app} />}
     </Page>

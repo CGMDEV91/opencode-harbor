@@ -2,6 +2,13 @@
 
 `och start` and `och update` show the sections newer than the version you had. Newest first.
 
+## 0.35.0 - Notices on your phone, Settings in tabs, one app to install
+
+- **Notifications on your phone** (Settings > Notifications): a notice when a chat asks for a permission or a question, and when **Autoswitch** moves a request to another account because one could not answer. Optionally also when an account reaches a limit or has a problem. Turn them on from the installed app on each device (on an iPhone, from the home-screen icon, iOS 16.4 or newer). Your computer sends each notice straight to your phone's push service; the website is not involved. OpenCode Harbor must be running on your computer. **Send a test** checks a device.
+- **Settings is in tabs**: General, Free accounts, Chat and plans, Notifications, Backup. **Usage** has a tab per app (All apps, OpenCode, Claude Code, Codex) instead of a filter.
+- **One app to install**: the whole dashboard. "Only the chat" is gone, with its second icon: an icon of it already on your home screen opens the dashboard on the chat. Sign in to each icon once (the QR link signs in the browser it opens in, not an icon).
+- New log kind, **autoswitch switched** (once per account every 15 minutes), which you can mute like the others.
+
 ## 0.34.1 - A folder from before no longer breaks the chat
 
 - **Fixed**: "That folder is not one of the allowed folders" right after starting a session in an allowed folder, with that folder leaving the tree. The chat still asked for a folder remembered from before (one typed while trying, no longer allowed), and when one folder failed the lists of every folder were dropped. Folders that are not allowed are no longer asked, and each folder's list loads on its own: only a problem with the folder in use is shown.

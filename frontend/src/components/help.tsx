@@ -191,7 +191,7 @@ export const HELP = {
         <li><b>New token</b>, <b>Turn off</b> or changing the website address signs out everyone connected from outside, and their browser goes back to the website. Your session here stays.</li>
         <li>Opened from outside, the dashboard has no Remote tab in Settings: it is managed only on this computer. Signing out there also leaves the website's connection.</li>
         <li>The connection is encrypted between your browser and the website, and between the website and this computer. The website (Cloudflare) passes your pages along without keeping them.</li>
-        <li>On a phone you can add the dashboard to the home screen once you are connected: tap <b>Install app</b> (the download arrow in the header): it asks whether to install <b>the whole dashboard</b> or <b>only the chat</b> (a second app, Harbor Chat, with the chat of OpenCode and Claude Code, general chats and projects, and nothing else), or do it yourself (Android: browser menu, <b>Install app</b>; iPhone: <b>Share</b>, <b>Add to Home Screen</b>). It opens full screen, but it is still this page loaded through the website, so it needs your computer on.</li>
+        <li>On a phone you can add the dashboard to the home screen once you are connected: tap <b>Install app</b> (the download arrow in the header), or do it yourself (Android: browser menu, <b>Install app</b>; iPhone: <b>Share</b>, <b>Add to Home Screen</b>). Then turn on notices in <b>Settings &gt; Notifications</b>, from the app itself. It opens full screen, but it is still this page loaded through the website, so it needs your computer on.</li>
         <li>Only the dashboard is reachable. The model proxy that OpenCode and Claude Code use stays on this computer.</li>
       </ul>
     </>
@@ -210,6 +210,6 @@ export const HELP = {
       <li><b>Config file name</b> and <b>format</b>: leave the defaults unless you know you need another.</li>
     </ul>
   ),
-  notificationSettings: <p><b>Thresholds</b>: warn when an account reaches these percentages of a known limit. <b>Keep logs</b>: events and failed requests are deleted after 7 days unless you choose 30 days, or clearing them every time the app starts. <b>Notify me about</b>: untick a kind to stop receiving it.</p>,
+  notificationSettings: <p><b>Thresholds</b>: warn when an account reaches these percentages of a known limit. <b>Keep logs</b>: events and failed requests are deleted after 7 days unless you choose 30 days, or clearing them every time the app starts. <b>Notify me about</b>: untick a kind to stop receiving it. <b>Notifications on your phone</b>: open the installed app on that device and tap <b>Enable notifications on this device</b>. On an iPhone this only works from the home-screen icon (iOS 16.4 or newer). Your computer sends the notice straight to your phone's push service, so OpenCode Harbor must be running there; the website keeps nothing.</p>,
   backup: <p>Downloads an encrypted copy of accounts, models, limits, usage and notifications. It can only be restored with the same <code>OCH_MASTER_KEY</code> (<code>och restore &lt;file&gt;</code>).</p>,
 }

@@ -160,6 +160,7 @@ class RunnerHub:
         self.runners: dict[str, Runner] = {}
         self.subscribers: set[Subscriber] = set()
         self.timeout_s = timeout_s
+        self.on_event = None   # called with (runner id, directory, event) for each chat event: the phone notices use it
 
     # -- runners
     def add(self, info: dict, send) -> Runner:
@@ -242,6 +243,11 @@ class RunnerHub:
         elif kind == "ev" and isinstance(frame.get("event"), dict):
             event = frame["event"]
             if event.get("type") in EVENT_TYPES:
+                if self.on_event is not None:
+                    try:
+                        self.on_event(runner.id, str(frame.get("directory") or "")[:MAX_DIR_LEN], event)
+                    except Exception:   # a notice must never stop the chat
+                        pass
                 self._publish("event", {"runner": runner.id, "directory": str(frame.get("directory") or "")[:MAX_DIR_LEN],
                                         "event": event})
         elif kind == "models" and frame.get("client") in CLIENTS and frame.get("state") in MODEL_STATES:

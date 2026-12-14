@@ -147,3 +147,13 @@ def test_the_model_id_from_before_the_rename_still_works(client, two_accounts, g
     assert client.post(URL, headers=PROXY, json=old).status_code == 200
     body = {"model": "ocm-autoswitch", "max_tokens": 50, "messages": [{"role": "user", "content": "hi"}]}
     assert client.post("/anthropic/v1/messages", headers=PROXY, json=body).status_code == 200
+
+
+def test_moving_to_another_account_leaves_a_notice_once(client, two_accounts, gemini):
+    turn(client)
+    limited_then_ok(gemini)
+    for _ in range(3):
+        assert client.post(URL, headers=PROXY, json=AUTO).status_code == 200
+    notes = [n for n in client.get("/api/notifications", headers=ADMIN).json() if n["kind"] == "autoswitch_switched"]
+    assert len(notes) == 1 and notes[0]["title"] == "Autoswitch changed account"
+    assert "Work" in notes[0]["message"] and "Personal" in notes[0]["message"]

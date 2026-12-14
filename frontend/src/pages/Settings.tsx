@@ -2,9 +2,11 @@ import { Select } from '../components/select'
 import { useEffect, useState } from 'react'
 import { AutoSwitch } from '../components/AutoSwitch'
 import { ChatSources } from '../components/ChatSources'
+import { PhoneNotifications } from '../components/PhoneNotifications'
 import { PlanSources } from '../components/PlanSources'
 import { HELP } from '../components/help'
 import { Icon } from '../components/icons'
+import { SubTabs, useSubTab } from '../components/subTabs'
 import { Banner, Card, ErrorBox, Field, Page } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
 import { api, request } from '../services/api'
@@ -24,7 +26,10 @@ const RETENTION: { value: Retention; label: string }[] = [
   { value: '30d', label: 'Keep 30 days' },
 ]
 
+const TABS = [['general', 'General'], ['accounts', 'Free accounts'], ['chat', 'Chat and plans'], ['notifications', 'Notifications'], ['backup', 'Backup']] as const
+
 export default function Settings() {
+  const [tab, setTab] = useSubTab('settings', TABS.map((t) => t[0]))
   const { data, error, reload } = useLoad<S>('/settings')
   const [format, setFormat] = useState('')
   const [filename, setFilename] = useState('')
@@ -91,6 +96,8 @@ export default function Settings() {
       <Banner message={message} onClose={() => setMessage(null)} />
       {data && (
         <>
+          <SubTabs label="Settings sections" value={tab} tabs={TABS} onChange={setTab} />
+          {tab === 'general' && <>
           <Card title="Server" subtitle="Set in .env. Changes need a restart." help={HELP.server}>
             <table className="tbl"><tbody>
               <tr><th className="w-72">Listen host / port</th><td>{data.host}:{data.port} (published on 127.0.0.1 only)</td></tr>
@@ -100,9 +107,13 @@ export default function Settings() {
               <tr><th className="w-72">Webhook</th><td>{data.webhook_enabled ? 'enabled' : 'disabled'}</td></tr>
             </tbody></table>
           </Card>
+          </>}
+          {tab === 'accounts' && (
           <Card title="Free accounts" subtitle="Keep working when a free account runs out." help={HELP.autoSwitch}>
             <AutoSwitch />
           </Card>
+          )}
+          {tab === 'general' && (
           <Card title="OpenCode" help={HELP.opencode}>
             <p className="muted mb-2 [overflow-wrap:anywhere] text-xs">Config file (inside the backend): {data.opencode_config_path}. Format in use: {data.effective_format} ({data.format_source}).</p>
             <div className="grid gap-3 md:grid-cols-2">
@@ -126,13 +137,18 @@ export default function Settings() {
             </label>
             <button className="btn mt-4" onClick={() => void sync()}><Icon name="refresh" size={14} />Sync now</button>
           </Card>
+          )}
+          {tab === 'chat' && <>
           <Card title="Plan usage" subtitle="Where the share used of your Claude and ChatGPT plans is read, when Claude Code or Codex is logged in on more than one side (WSL and Windows).">
             <PlanSources claude={claudeSide} codex={codexSide} onClaude={setClaudeSide} onCodex={setCodexSide} />
           </Card>
           <Card title="Chat sessions" subtitle="Whose OpenCode and Claude Code sessions the Chat shows, when they live on more than one side (WSL and Windows). Each side keeps its own sessions: the chat reads the runner of the side you choose, so they match what OpenCode and Claude Code show there.">
             <ChatSources opencode={chatOpencode} claude={chatClaude} onOpencode={setChatOpencode} onClaude={setChatClaude} />
           </Card>
-          <Card title="Notifications" help={HELP.notificationSettings}>
+          </>}
+          {tab === 'notifications' && <>
+          <PhoneNotifications />
+          <Card title="In the dashboard" subtitle="What goes to Logs, and for how long." help={HELP.notificationSettings}>
             <Field label="Quota warning thresholds (%)" hint="Only against known limits."><input className="input" value={thresholds} onChange={(e) => setThresholds(e.target.value)} /></Field>
             <div className="mt-3 max-w-xs">
               <Field label="Keep logs" hint="Events and failed requests in Logs. Successful requests and usage are always kept.">
@@ -148,10 +164,13 @@ export default function Settings() {
               </div>
             </fieldset>
           </Card>
+          </>}
+          {tab === 'backup' && (
           <Card title="Backup" help={HELP.backup}>
             <p className="muted mb-2 text-xs">Accounts, models, limits, usage and notifications, encrypted with the master key. Dashboard passwords are not included.</p>
             <button className="btn" onClick={() => void backup()}><Icon name="download" size={14} />Export encrypted backup</button>
           </Card>
+          )}
         </>
       )}
     </Page>

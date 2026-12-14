@@ -64,11 +64,16 @@ async def test_hub_matches_answers_and_forwards_only_chat_events():
         await task
     assert err.value.status == 403
 
+    heard = []
+    hub.on_event = lambda rid, directory, event: heard.append((rid, directory, event["type"]))
     hub.receive(runner, json.dumps({"t": "ev", "directory": "/p", "event": {"type": "pty.created"}}))
     hub.receive(runner, "not json")
     hub.receive(runner, json.dumps({"t": "ev", "directory": "/p", "event": {"type": "session.idle", "properties": {}}}))
     text = await asyncio.wait_for(stream.__anext__(), 1)
     assert "session.idle" in text and "pty.created" not in text
+    assert heard == [(runner.id, "/p", "session.idle")]   # only the events the chat takes are told to the phone notices
+    hub.on_event = lambda *a: 1 / 0   # a notice that breaks never stops the chat
+    hub.receive(runner, json.dumps({"t": "ev", "directory": "/p", "event": {"type": "session.idle", "properties": {}}}))
 
     with pytest.raises(rn.RunnerError):
         await hub.request(runner.id, "rm -rf", {})

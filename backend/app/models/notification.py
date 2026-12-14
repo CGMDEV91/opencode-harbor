@@ -18,6 +18,7 @@ class NotificationKind(str, enum.Enum):
     account_created = "account_created"
     model_created = "model_created"              # new alias in OpenCode
     upstream_model_discovered = "upstream_model_discovered"  # provider lists a model it did not list before
+    autoswitch_switched = "autoswitch_switched"  # Autoswitch moved a request to another account because one could not answer
 
 
 class Severity(str, enum.Enum):
