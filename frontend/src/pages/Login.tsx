@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { Icon, Logo } from '../components/icons'
+import { PasswordInput } from '../components/passwordInput'
 import { ErrorBox, Field } from '../components/ui'
 import { api } from '../services/api'
 
 export default function Login({ setupRequired, onLogin, remote = false }: { setupRequired: boolean; onLogin: () => void; remote?: boolean }) {
-  const [username, setUsername] = useState('admin')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -40,8 +41,8 @@ export default function Login({ setupRequired, onLogin, remote = false }: { setu
           </div>
         )}
         <form onSubmit={submit} className="card space-y-4 p-6">
-          <Field label="Username"><input className="input" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /></Field>
-          <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+          <Field label="Username"><input className="input" autoComplete="username" autoFocus value={username} onChange={(e) => setUsername(e.target.value)} /></Field>
+          <Field label="Password"><PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           <ErrorBox error={error} />
           <button className="btn btn-primary w-full justify-center py-2.5" disabled={!username || !password || busy}>Log in</button>
         </form>

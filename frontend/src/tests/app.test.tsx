@@ -82,6 +82,8 @@ describe('dashboard', () => {
     loggedIn = false
     go('summary')
     await screen.findByText(/No dashboard user yet/)
+    expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('')   // nothing filled in for you
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'admin' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'some-password-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
     await screen.findByText('Personal')   // the account's row on the overview

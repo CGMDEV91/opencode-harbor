@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { HELP } from '../components/help'
+import { PasswordInput } from '../components/passwordInput'
 import { Icon } from '../components/icons'
 import { Operations } from '../components/operations'
 import { Select } from '../components/select'
@@ -269,7 +270,7 @@ function AccountForm({ account, aliases, notices, onDone, onAddModels }: {
           <input className="input" required value={f.display_name} onChange={(e) => set('display_name', e.target.value)} />
         </Field>
         <Field label="API key" hint={account ? `Current: ${account.key_hint}. Leave empty to keep it.` : <>Stored encrypted. Only the last 4 characters are shown. Create one at <a className="link" href={provider.keyUrl} target="_blank" rel="noreferrer">{new URL(provider.keyUrl).host}</a>.</>}>
-          <input className="input" type="password" autoComplete="off" required={!account} value={f.api_key}
+          <PasswordInput autoComplete="off" required={!account} value={f.api_key}
             onChange={(e) => { set('api_key', e.target.value); setModels(null); setPicked({}) }} />
         </Field>
         {openrouter ? (
