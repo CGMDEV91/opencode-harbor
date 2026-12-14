@@ -181,11 +181,11 @@ def send(db: Session, cipher: CredentialCipher, payload: dict, *, client: httpx.
     """Sends `payload` ({title, body, url, tag}) to every device. A device the push service no longer knows is forgotten."""
     value = _row(db)
     if not value.get("devices"):
-        return {"sent": 0, "dropped": 0, "failed": 0}
+        return {"sent": 0, "dropped": 0, "failed": 0, "problems": []}
     key = vapid_key(db, cipher)
     value = _row(db)
     body = json.dumps(payload, ensure_ascii=False).encode()[:MAX_PAYLOAD]
-    done = {"sent": 0, "dropped": 0, "failed": 0}
+    done: dict = {"sent": 0, "dropped": 0, "failed": 0, "problems": []}
     gone: list[str] = []
     own = client is None
     client = client or httpx.Client(timeout=10.0)
@@ -200,12 +200,15 @@ def send(db: Session, cipher: CredentialCipher, payload: dict, *, client: httpx.
                 log(logger, logging.WARNING, "push_failed", device=d.get("id"), error=type(exc).__name__)
                 done["failed"] += 1
                 continue
+            if not 200 <= res.status_code < 300:   # what the push service said, for the person to read (never the keys)
+                host = urlsplit(s["endpoint"]).hostname
+                done["problems"].append(f"{d.get('label', 'Device')}: {host} answered {res.status_code} {res.text[:120].strip()}".strip())
+                log(logger, logging.WARNING, "push_refused", device=d.get("id"), status=res.status_code, host=host, detail=res.text[:200])
             if res.status_code in (404, 410):
                 gone.append(d["id"])
             elif 200 <= res.status_code < 300:
                 done["sent"] += 1
             else:
-                log(logger, logging.WARNING, "push_refused", device=d.get("id"), status=res.status_code)
                 done["failed"] += 1
     finally:
         if own:

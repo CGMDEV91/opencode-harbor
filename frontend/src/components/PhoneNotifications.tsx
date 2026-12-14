@@ -69,18 +69,23 @@ export function PhoneNotifications() {
   const choose = (k: string, on: boolean) => run(async () => { await api('/push/categories', 'PUT', { categories: { [k]: on } }); await reload() })
   const test = () => run(async () => {
     const r = await api('/push/test', 'POST')
+    if (r.dropped) {   // the push service forgot this device: forget it here too, so "Enable" is offered again
+      const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
+      await sub?.unsubscribe().catch(() => undefined)
+      setHere(null)
+    }
     await reload()
-    return r.sent ? `Sent to ${r.sent} device${r.sent === 1 ? '' : 's'}. It should arrive in a few seconds.` : `✕ Nothing was delivered (${r.failed} failed, ${r.dropped} removed because the device no longer answers).`
+    return r.sent ? `Sent to ${r.sent} device${r.sent === 1 ? '' : 's'}. It should arrive in a few seconds.` : `✕ Nothing was delivered (${r.failed} failed, ${r.dropped} removed because the device no longer answers). ${(r.problems ?? []).join(' ')}`
   })
   const remove = (id: string) => run(async () => { await api(`/push/devices/${id}`, 'DELETE'); await reload() })
 
   return (
     <Card title="Notifications on your phone" subtitle="A notice on this device when a chat asks for a permission or a question, or when Autoswitch moves to another account. OpenCode Harbor must be running on your computer.">
-      <Banner message={error ? `✕ ${error}` : message} onClose={() => setMessage(null)} />
+      <div className="mb-4 empty:hidden"><Banner message={error ? `✕ ${error}` : message} onClose={() => setMessage(null)} /></div>
       {blocked && <p className="muted text-sm" role="note">{blocked}</p>}
       {!blocked && denied && <p className="text-sm" role="alert">Notifications are blocked for this app. Allow them in the device settings (on an iPhone: Settings, Notifications, OpenCode Harbor) and come back.</p>}
       {!blocked && !denied && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           {here
             ? <button className="btn" disabled={busy} onClick={() => void turnOff()}><Icon name="bell" size={14} />Turn off on this device</button>
             : <button className="btn btn-primary" disabled={busy || !data} onClick={() => void turnOn()}><Icon name="bell" size={14} />Enable notifications on this device</button>}

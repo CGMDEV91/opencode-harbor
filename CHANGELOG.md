@@ -7,6 +7,10 @@
 - **Sign-in**: the user name is no longer filled in with `admin`; the field starts empty and has the focus.
 - **An eye on secret fields** (the sign-in password and the API key of an account) shows or hides what was typed.
 
+## 0.35.2 - Notifications say what the push service answered
+
+- **Send a test** now says what the push service answered when it did not deliver (for example "fcm.googleapis.com answered 404"), and a device the service forgot is also forgotten in the browser, so **Enable** is offered again. The notifications card has more room between its parts.
+
 ## 0.35.0 - Notices on your phone, Settings in tabs, one app to install
 
 - **Notifications on your phone** (Settings > Notifications): a notice when a chat asks for a permission or a question, and when **Autoswitch** moves a request to another account because one could not answer. Optionally also when an account reaches a limit or has a problem. Turn them on from the installed app on each device (on an iPhone, from the home-screen icon, iOS 16.4 or newer). Your computer sends each notice straight to your phone's push service; the website is not involved. OpenCode Harbor must be running on your computer. **Send a test** checks a device.

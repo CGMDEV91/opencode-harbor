@@ -100,7 +100,8 @@ def test_send_reaches_the_device_and_forgets_one_that_is_gone(client):
         webpush.subscribe(db, cipher, sub, "iPhone")
         webpush.subscribe(db, cipher, gone, "old")
         done = webpush.send(db, cipher, {"title": "T", "body": "B"}, client=httpx.Client(transport=httpx.MockTransport(handler)))
-        assert done == {"sent": 1, "dropped": 1, "failed": 0}
+        assert done["sent"] == 1 and done["dropped"] == 1 and done["failed"] == 0
+        assert done["problems"] == ["old: push.example.com answered 410"]   # the person is told what the service said
         assert [d["label"] for d in webpush.devices(db)] == ["iPhone"]
     ok = next(r for r in seen if r.url.path.endswith("abc"))
     assert ok.headers["content-encoding"] == "aes128gcm" and ok.headers["authorization"].startswith("vapid t=")
